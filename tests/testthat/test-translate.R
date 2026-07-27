@@ -181,9 +181,9 @@ test_that("function_prefix returns correct tiers", {
 
 # ── 16. is_ooxml() utility ───────────────────────────────────────────────────
 test_that("is_ooxml correctly identifies prefixed formulas", {
-  expect_true(is_ooxml("=_xlfn.SEQUENCE(10)"))
+  expect_true( is_ooxml("=_xlfn.SEQUENCE(10)"))
   expect_false(is_ooxml("=SEQUENCE(10)"))
-  expect_true(is_ooxml("=_xlfn.LAMBDA(_xlpm.x, x)"))
+  expect_true( is_ooxml("=_xlfn.LAMBDA(_xlpm.x, x)"))
   expect_false(is_ooxml("=SUM(A1:A10)"))
 })
 
@@ -279,18 +279,33 @@ test_that("is_ooxml recognises bare _xlws. (hypothetical) tokens", {
   expect_true(is_ooxml("=_xlws.FOO(A1)"))   # hypothetical bare _xlws.
 })
 
+# ── 24b. Excel 2016 additions get _xlfn. prefix ──────────────────────────────
+# CONCAT, IFS, SWITCH, MAXIFS, MINIFS all shipped in Excel 2016 as future
+# functions — they must be prefixed with _xlfn.
+test_that("Excel 2016 future functions get _xlfn. prefix", {
+  for (fn in c("CONCAT", "IFS", "SWITCH", "MAXIFS", "MINIFS")) {
+    expect_equal(function_prefix(fn), "xlfn", info = fn)
+    expect_match(to_xml(sprintf("=%s(A1,B1)", fn)),
+                 sprintf("_xlfn.%s", fn), fixed = TRUE, info = fn)
+  }
+  # And the round trip strips the prefix back
+  expect_equal(from_xml("=_xlfn.CONCAT(A1,B1)"), "=CONCAT(A1,B1)")
+  expect_equal(from_xml("=_xlfn.MAXIFS(A1,B1,\">0\")"),
+               "=MAXIFS(A1,B1,\">0\")")
+})
+
 # ── 25. Registry: no name appears in more than one tier ──────────────────────
 test_that("registry tiers are pairwise disjoint", {
   Lw <- spaghetti:::.spaghetti_env$LEGACY_WORKSHEET
   Lx <- spaghetti:::.spaghetti_env$LEGACY_XLM
-  Ff <- spaghetti:::.spaghetti_env$XLFN
-  Ww <- spaghetti:::.spaghetti_env$XLWS
+  F  <- spaghetti:::.spaghetti_env$XLFN
+  W  <- spaghetti:::.spaghetti_env$XLWS
   expect_length(intersect(Lw, Lx), 0L)
-  expect_length(intersect(Lw, Ff),  0L)
-  expect_length(intersect(Lw, Ww),  0L)
-  expect_length(intersect(Lx, Ff),  0L)
-  expect_length(intersect(Lx, Ww),  0L)
-  expect_length(intersect(Ff, Ww),  0L)
+  expect_length(intersect(Lw, F),  0L)
+  expect_length(intersect(Lw, W),  0L)
+  expect_length(intersect(Lx, F),  0L)
+  expect_length(intersect(Lx, W),  0L)
+  expect_length(intersect(F,  W),  0L)
 })
 
 # ── 26. round_trip() returns named list with 'xml' and 'formula' ─────────────
