@@ -16,7 +16,7 @@ function_prefix <- function(fn) {
 #' Check whether a formula is already in OOXML storage format
 #'
 #' A formula is considered "already OOXML" if it contains at least one
-#' `_xlfn.`, `_xlws.`, or `_xlpm.` token.
+#' `_xlfn.`, `_xlws.`, `_xlpm.`, or `_xleta.` token.
 #'
 #' @param formula Character scalar.
 #' @return Logical.
@@ -25,7 +25,7 @@ function_prefix <- function(fn) {
 #' is_ooxml("=_xlfn.SEQUENCE(10)")   # TRUE
 #' is_ooxml("=SEQUENCE(10)")          # FALSE
 is_ooxml <- function(formula) {
-  grepl("_xlfn\\.|_xlws\\.|_xlpm\\.", formula)
+  grepl("_xlfn\\.|_xlws\\.|_xlpm\\.|_xleta\\.", formula)
 }
 
 #' Round-trip a formula through OOXML and back

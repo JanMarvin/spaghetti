@@ -1,6 +1,6 @@
 Package: spaghetti
 Title: Bidirectional Spreadsheet-Formula to OOXML Translator
-Version: 0.3.1
+Version: 0.3.2
 Authors@R: c(
     person("Jan Marvin", "Garbuszus", email = "jan.garbuszus@ruhr-uni-bochum.de", role = c("aut", "cre"))
   )
@@ -22,5 +22,5 @@ Suggests:
     openxlsx2,
     digest
 Config/testthat/edition: 3
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.2
 NeedsCompilation: no

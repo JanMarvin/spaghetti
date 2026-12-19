@@ -128,6 +128,13 @@ from_xml <- function(formula, locale = NULL) {
   # params : original-case names of all bound identifiers seen so far
   lambda_scope <- list()
 
+  # Stack of open parentheses with the function they belong to and the
+  # current argument number, used to find arguments that take a function.
+  calls <- list()
+  pending_fn <- NA_character_
+  eta_slot <- c(BYROW = 2L, BYCOL = 2L, REDUCE = 3L, SCAN = 3L, MAKEARRAY = 3L,
+                GROUPBY = 3L, PIVOTBY = 4L, MAP = NA_integer_)
+
   # Peek the value of the next token, or "" if none.
   next_val <- function() if (i + 1L <= n) tokens[[i + 1L]]$val else ""
   # next_type <- function() if (i + 1L <= n) tokens[[i + 1L]]$type else ""
@@ -219,6 +226,7 @@ from_xml <- function(formula, locale = NULL) {
       )
 
       push(list(type = TOKEN_TYPES$FUNC, val = prefixed))
+      pending_fn <- fn_en
 
       # Both LAMBDA and LET bind identifier names that need _xlpm. prefixes.
       # Push a new scope entry; depth starts at 0 and becomes 1 when '(' fires.
@@ -259,7 +267,28 @@ from_xml <- function(formula, locale = NULL) {
         }
       }
 
-      if (is_known_param) {
+      # A function name given as a whole argument where a function is
+      # expected (eta reduced lambda) is stored with the _xleta. prefix.
+      eta_fn <- NA_character_
+      if (!is_known_param && length(calls) > 0L) {
+        top <- calls[[length(calls)]]
+        k_next <- skip_ws_forward(i + 1L)
+        v_next <- if (is.na(k_next)) "" else tokens[[k_next]]$val
+        k_prev <- skip_ws_backward_out()
+        v_prev <- if (is.na(k_prev)) "" else out[[k_prev]]$val
+        if (!is.na(top$fn) && top$fn %in% names(eta_slot) && v_prev %in% c("(", ",") &&
+            v_next %in% c(",", ";", ")")) {
+          slot <- eta_slot[[top$fn]]
+          at_slot <- if (is.na(slot)) top$arg >= 2L && v_next == ")" else top$arg == slot
+          fn_en <- toupper(.locale_to_english(raw_name, locale))
+          worksheet_fns <- c(.spaghetti_env$LEGACY_WORKSHEET, .spaghetti_env$XLFN, .spaghetti_env$XLWS)
+          if (at_slot && fn_en %in% worksheet_fns) eta_fn <- fn_en
+        }
+      }
+
+      if (!is.na(eta_fn)) {
+        push(list(type = TOKEN_TYPES$IDENT, val = paste0("_xleta.", eta_fn)))
+      } else if (is_known_param) {
         push(list(type = TOKEN_TYPES$IDENT,
                   val  = paste0("_xlpm.", raw_name)))
       } else {
@@ -318,9 +347,18 @@ from_xml <- function(formula, locale = NULL) {
       if (val == "(") {
         lambda_scope <- .lambda_scope_open(lambda_scope)
         paren_depth  <- paren_depth + 1L
+        calls <- c(calls, list(list(fn = pending_fn, depth = paren_depth, arg = 1L)))
+        pending_fn <- NA_character_
       } else if (val == ")") {
         lambda_scope <- .lambda_scope_close(lambda_scope)
+        if (length(calls) > 0L && calls[[length(calls)]]$depth == paren_depth) {
+          calls <- calls[-length(calls)]
+        }
         paren_depth  <- paren_depth - 1L
+      }
+      if ((val == "," || val == ";") && length(calls) > 0L &&
+          calls[[length(calls)]]$depth == paren_depth) {
+        calls[[length(calls)]]$arg <- calls[[length(calls)]]$arg + 1L
       }
       # Normalise any separator token to "," for OOXML storage
       if (val == "," || val == ";") {
@@ -424,7 +462,13 @@ from_xml <- function(formula, locale = NULL) {
     # happen to be valid identifiers; passing them through .english_to_locale
     # would mistranslate any name that collides with a function name.
     if (tok$type == TOKEN_TYPES$IDENT) {
-      push(list(type = TOKEN_TYPES$IDENT, val = .strip_prefix(tok$val)))
+      if (startsWith(tok$val, "_xleta.")) {
+        fn_eta <- substring(tok$val, 8L)
+        if (!is.null(locale)) fn_eta <- .english_to_locale(fn_eta, locale)
+        push(list(type = TOKEN_TYPES$IDENT, val = fn_eta))
+      } else {
+        push(list(type = TOKEN_TYPES$IDENT, val = .strip_prefix(tok$val)))
+      }
       i <- i + 1L
       next
     }

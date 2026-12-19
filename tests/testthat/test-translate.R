@@ -534,3 +534,18 @@ test_that("intersection survives to_xml round-trip", {
     "=SUM(A1:B10 A5:D5)"
   )
 })
+
+test_that("function names passed as arguments get the _xleta. prefix", {
+  expect_equal(to_xml("=GROUPBY(A1:A3,B1:B3,SUM)"), "=_xlfn.GROUPBY(A1:A3,B1:B3,_xleta.SUM)")
+  expect_equal(to_xml("=PIVOTBY(A1:A3,B1:B3,C1:C3,average,,1)"), "=_xlfn.PIVOTBY(A1:A3,B1:B3,C1:C3,_xleta.AVERAGE,,1)")
+  expect_equal(to_xml("=GROUPBY(A1:A3,B1:B3,PERCENTOF)"), "=_xlfn.GROUPBY(A1:A3,B1:B3,_xleta.PERCENTOF)")
+  expect_equal(to_xml("=BYROW(A1:B3,SUM)"), "=_xlfn.BYROW(A1:B3,_xleta.SUM)")
+  expect_equal(to_xml("=MAP(A1:A3,ABS)"), "=_xlfn.MAP(A1:A3,_xleta.ABS)")
+  expect_equal(to_xml("=REDUCE(0,A1:A3,SUM)"), "=_xlfn.REDUCE(0,A1:A3,_xleta.SUM)")
+  expect_equal(to_xml("=MAKEARRAY(2,2,PRODUCT)"), "=_xlfn.MAKEARRAY(2,2,_xleta.PRODUCT)")
+  expect_equal(to_xml("=GROUPBY(A1:A3,B1:B3,MYAGG)"), "=_xlfn.GROUPBY(A1:A3,B1:B3,MYAGG)")
+  expect_equal(to_xml("=GROUPBY(A1:A3,SUM,SUM)"), "=_xlfn.GROUPBY(A1:A3,SUM,_xleta.SUM)")
+  expect_equal(to_xml("=BYCOL(A1:B3,LAMBDA(x,SUM(x)))"), "=_xlfn.BYCOL(A1:B3,_xlfn.LAMBDA(_xlpm.x,SUM(_xlpm.x)))")
+  expect_equal(from_xml("=_xlfn.GROUPBY(A1:A3,B1:B3,_xleta.SUM)"), "=GROUPBY(A1:A3,B1:B3,SUM)")
+  expect_true(is_ooxml("=_xlfn.BYROW(A1:B3,_xleta.SUM)"))
+})
