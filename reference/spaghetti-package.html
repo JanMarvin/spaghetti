@@ -6,10 +6,14 @@ Key transformations
 
 User-facingOOXML storageRule
 SEQUENCE(10)_xlfn.SEQUENCE(10)Future function prefix
-FILTER(A1:A10,...)_xlfn._xlws.FILTER(A1:A10,...)Web-service namespace
+FILTER(A1:A10,...)_xlfn._xlws.FILTER(A1:A10,...)Worksheet-only function (FILTER, PY, SORT)
 LAMBDA(x, x*2)_xlfn.LAMBDA(_xlpm.x, _xlpm.x*2)Lambda param prefix
+LAMBDA(x, [y], x)_xlfn.LAMBDA(_xlpm.x, _xlop.y, _xlpm.x)Optional lambda param
+GROUPBY(A1:A9, B1:B9, SUM)_xlfn.GROUPBY(A1:A9, B1:B9, _xleta.SUM)Function passed as a value
 A1#_xlfn.ANCHORARRAY(A1)Spilled range operator
 @A1:A10_xlfn.SINGLE(A1:A10)Implicit intersection
+A1:.A10, A1.:A10, A1.:.A10_xlfn._TRO_TRAILING(A1:A10), _TRO_LEADING, _TRO_ALLTrim references
+MyLambda(1)MyLambda(1)Defined names and user-defined functions stay bare
 
 
 
@@ -46,10 +50,14 @@ Key transformations
 
 User-facingOOXML storageRule
 SEQUENCE(10)_xlfn.SEQUENCE(10)Future function prefix
-FILTER(A1:A10,...)_xlfn._xlws.FILTER(A1:A10,...)Web-service namespace
+FILTER(A1:A10,...)_xlfn._xlws.FILTER(A1:A10,...)Worksheet-only function (FILTER, PY, SORT)
 LAMBDA(x, x*2)_xlfn.LAMBDA(_xlpm.x, _xlpm.x*2)Lambda param prefix
+LAMBDA(x, [y], x)_xlfn.LAMBDA(_xlpm.x, _xlop.y, _xlpm.x)Optional lambda param
+GROUPBY(A1:A9, B1:B9, SUM)_xlfn.GROUPBY(A1:A9, B1:B9, _xleta.SUM)Function passed as a value
 A1#_xlfn.ANCHORARRAY(A1)Spilled range operator
 @A1:A10_xlfn.SINGLE(A1:A10)Implicit intersection
+A1:.A10, A1.:A10, A1.:.A10_xlfn._TRO_TRAILING(A1:A10), _TRO_LEADING, _TRO_ALLTrim references
+MyLambda(1)MyLambda(1)Defined names and user-defined functions stay bare
 
 
 
@@ -87,7 +95,7 @@ Supported locales: af, sq, am-ET, ar, hy, as-IN, az-Latn, bn, eu, be, bs-Cyrl, b
 
     <a class="navbar-brand me-2" href="../index.html">spaghetti</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.3.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.3.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -123,7 +131,7 @@ Supported locales: af, sq, am-ET, ar, hy, as-IN, az-Latn, bn, eu, be, bs-Cyrl, b
 displayed to the end user) and the OOXML storage format (as found in
 <code>.xlsx</code> XML source).</p><div class="section">
 <h3 id="key-transformations">Key transformations<a class="anchor" aria-label="anchor" href="#key-transformations"></a></h3>
-<table class="table table"><tr><td>User-facing</td><td>OOXML storage</td><td>Rule</td></tr><tr><td><code>SEQUENCE(10)</code></td><td><code>_xlfn.SEQUENCE(10)</code></td><td>Future function prefix</td></tr><tr><td><code>FILTER(A1:A10,...)</code></td><td><code>_xlfn._xlws.FILTER(A1:A10,...)</code></td><td>Web-service namespace</td></tr><tr><td><code>LAMBDA(x, x*2)</code></td><td><code>_xlfn.LAMBDA(_xlpm.x, _xlpm.x*2)</code></td><td>Lambda param prefix</td></tr><tr><td><code>A1#</code></td><td><code>_xlfn.ANCHORARRAY(A1)</code></td><td>Spilled range operator</td></tr><tr><td><code>@A1:A10</code></td><td><code>_xlfn.SINGLE(A1:A10)</code></td><td>Implicit intersection</td></tr></table></div>
+<table class="table table"><tr><td>User-facing</td><td>OOXML storage</td><td>Rule</td></tr><tr><td><code>SEQUENCE(10)</code></td><td><code>_xlfn.SEQUENCE(10)</code></td><td>Future function prefix</td></tr><tr><td><code>FILTER(A1:A10,...)</code></td><td><code>_xlfn._xlws.FILTER(A1:A10,...)</code></td><td>Worksheet-only function (FILTER, PY, SORT)</td></tr><tr><td><code>LAMBDA(x, x*2)</code></td><td><code>_xlfn.LAMBDA(_xlpm.x, _xlpm.x*2)</code></td><td>Lambda param prefix</td></tr><tr><td><code>LAMBDA(x, [y], x)</code></td><td><code>_xlfn.LAMBDA(_xlpm.x, _xlop.y, _xlpm.x)</code></td><td>Optional lambda param</td></tr><tr><td><code>GROUPBY(A1:A9, B1:B9, SUM)</code></td><td><code>_xlfn.GROUPBY(A1:A9, B1:B9, _xleta.SUM)</code></td><td>Function passed as a value</td></tr><tr><td><code>A1#</code></td><td><code>_xlfn.ANCHORARRAY(A1)</code></td><td>Spilled range operator</td></tr><tr><td><code>@A1:A10</code></td><td><code>_xlfn.SINGLE(A1:A10)</code></td><td>Implicit intersection</td></tr><tr><td><code>A1:.A10</code>, <code>A1.:A10</code>, <code>A1.:.A10</code></td><td><code>_xlfn._TRO_TRAILING(A1:A10)</code>, <code>_TRO_LEADING</code>, <code>_TRO_ALL</code></td><td>Trim references</td></tr><tr><td><code>MyLambda(1)</code></td><td><code>MyLambda(1)</code></td><td>Defined names and user-defined functions stay bare</td></tr></table></div>
 
 <div class="section">
 <h3 id="main-functions">Main functions<a class="anchor" aria-label="anchor" href="#main-functions"></a></h3>

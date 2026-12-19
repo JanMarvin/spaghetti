@@ -16,7 +16,9 @@ function_prefix(fn)
 
 ## Value
 
-Character vector: `"legacy"`, `"xlfn"`, or `"xlws"`.
+Character vector: `"legacy"`, `"xlfn"`, or `"xlws"`. Names that are not
+in the registry (defined names, user-defined functions) are `"legacy"`:
+they are stored without prefix.
 
 ## Examples
 

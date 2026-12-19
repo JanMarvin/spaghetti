@@ -10,10 +10,14 @@ displayed to the end user) and the OOXML storage format (as found in
 |----|----|----|
 | User-facing | OOXML storage | Rule |
 | `SEQUENCE(10)` | `_xlfn.SEQUENCE(10)` | Future function prefix |
-| `FILTER(A1:A10,...)` | `_xlfn._xlws.FILTER(A1:A10,...)` | Web-service namespace |
+| `FILTER(A1:A10,...)` | `_xlfn._xlws.FILTER(A1:A10,...)` | Worksheet-only function (FILTER, PY, SORT) |
 | `LAMBDA(x, x*2)` | `_xlfn.LAMBDA(_xlpm.x, _xlpm.x*2)` | Lambda param prefix |
+| `LAMBDA(x, [y], x)` | `_xlfn.LAMBDA(_xlpm.x, _xlop.y, _xlpm.x)` | Optional lambda param |
+| `GROUPBY(A1:A9, B1:B9, SUM)` | `_xlfn.GROUPBY(A1:A9, B1:B9, _xleta.SUM)` | Function passed as a value |
 | `A1#` | `_xlfn.ANCHORARRAY(A1)` | Spilled range operator |
 | `@A1:A10` | `_xlfn.SINGLE(A1:A10)` | Implicit intersection |
+| `A1:.A10`, `A1.:A10`, `A1.:.A10` | `_xlfn._TRO_TRAILING(A1:A10)`, `_TRO_LEADING`, `_TRO_ALL` | Trim references |
+| `MyLambda(1)` | `MyLambda(1)` | Defined names and user-defined functions stay bare |
 
 ### Main functions
 
