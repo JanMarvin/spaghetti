@@ -12,10 +12,14 @@ displayed to the end user) and the OOXML storage format (as found in
 \subsection{Key transformations}{\tabular{lll}{
    User-facing \tab OOXML storage \tab Rule \cr
    \code{SEQUENCE(10)} \tab \verb{_xlfn.SEQUENCE(10)} \tab Future function prefix \cr
-   \code{FILTER(A1:A10,...)} \tab \verb{_xlfn._xlws.FILTER(A1:A10,...)} \tab Web-service namespace \cr
+   \code{FILTER(A1:A10,...)} \tab \verb{_xlfn._xlws.FILTER(A1:A10,...)} \tab Worksheet-only function (FILTER, PY, SORT) \cr
    \code{LAMBDA(x, x*2)} \tab \verb{_xlfn.LAMBDA(_xlpm.x, _xlpm.x*2)} \tab Lambda param prefix \cr
+   \verb{LAMBDA(x, [y], x)} \tab \verb{_xlfn.LAMBDA(_xlpm.x, _xlop.y, _xlpm.x)} \tab Optional lambda param \cr
+   \code{GROUPBY(A1:A9, B1:B9, SUM)} \tab \verb{_xlfn.GROUPBY(A1:A9, B1:B9, _xleta.SUM)} \tab Function passed as a value \cr
    \code{A1#} \tab \verb{_xlfn.ANCHORARRAY(A1)} \tab Spilled range operator \cr
    \verb{@A1:A10} \tab \verb{_xlfn.SINGLE(A1:A10)} \tab Implicit intersection \cr
+   \code{A1:.A10}, \code{A1.:A10}, \code{A1.:.A10} \tab \verb{_xlfn._TRO_TRAILING(A1:A10)}, \verb{_TRO_LEADING}, \verb{_TRO_ALL} \tab Trim references \cr
+   \code{MyLambda(1)} \tab \code{MyLambda(1)} \tab Defined names and user-defined functions stay bare \cr
 }
 
 }

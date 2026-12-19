@@ -30,12 +30,13 @@ goes directly into the XML. Excel 365 functions like `LAMBDA`,
 `XLOOKUP`, `FILTER`, or `SEQUENCE` need namespace prefixes in storage
 that you never type in the formula bar:
 
-| You type                    | XML must contain                        |
-|-----------------------------|-----------------------------------------|
-| `=SEQUENCE(10)`             | `=_xlfn.SEQUENCE(10)`                   |
-| `=FILTER(A1:A10, B1:B10>5)` | `=_xlfn._xlws.FILTER(A1:A10, B1:B10>5)` |
-| `=LAMBDA(x, x * 2)`         | `=_xlfn.LAMBDA(_xlpm.x, _xlpm.x * 2)`   |
-| `=SUM(A1#)`                 | `=SUM(_xlfn.ANCHORARRAY(A1))`           |
+| You type                      | XML must contain                           |
+|-------------------------------|--------------------------------------------|
+| `=SEQUENCE(10)`               | `=_xlfn.SEQUENCE(10)`                      |
+| `=FILTER(A1:A10, B1:B10>5)`   | `=_xlfn._xlws.FILTER(A1:A10, B1:B10>5)`    |
+| `=LAMBDA(x, x * 2)`           | `=_xlfn.LAMBDA(_xlpm.x, _xlpm.x * 2)`      |
+| `=GROUPBY(A2:A9, B2:B9, SUM)` | `=_xlfn.GROUPBY(A2:A9, B2:B9, _xleta.SUM)` |
+| `=SUM(A1#)`                   | `=SUM(_xlfn.ANCHORARRAY(A1))`              |
 
 Without the prefixes the formula opens as `#NAME?` in Excel. `spaghetti`
 handles the translation so you don’t have to remember the rules.

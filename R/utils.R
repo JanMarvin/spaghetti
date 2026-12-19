@@ -5,7 +5,9 @@
 #' Useful for inspecting the registry without running a full translation.
 #'
 #' @param fn Character vector of function names.
-#' @return Character vector: `"legacy"`, `"xlfn"`, or `"xlws"`.
+#' @return Character vector: `"legacy"`, `"xlfn"`, or `"xlws"`. Names that
+#'   are not in the registry (defined names, user-defined functions) are
+#'   `"legacy"`: they are stored without prefix.
 #' @export
 #' @examples
 #' function_prefix(c("SUM", "SEQUENCE", "FILTER", "LAMBDA", "XLOOKUP"))

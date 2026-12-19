@@ -239,7 +239,7 @@ test_that("@FUNC(...) wraps in _xlfn.SINGLE", {
 test_that("nested @FUNC nests SINGLEs correctly", {
   expect_equal(
     to_xml("=@OUTER(@INNER(A1))", warn_unknown = FALSE),
-    "=_xlfn.SINGLE(_xlfn.OUTER(_xlfn.SINGLE(_xlfn.INNER(A1))))"
+    "=_xlfn.SINGLE(OUTER(_xlfn.SINGLE(INNER(A1))))"
   )
 })
 
@@ -548,4 +548,66 @@ test_that("function names passed as arguments get the _xleta. prefix", {
   expect_equal(to_xml("=BYCOL(A1:B3,LAMBDA(x,SUM(x)))"), "=_xlfn.BYCOL(A1:B3,_xlfn.LAMBDA(_xlpm.x,SUM(_xlpm.x)))")
   expect_equal(from_xml("=_xlfn.GROUPBY(A1:A3,B1:B3,_xleta.SUM)"), "=GROUPBY(A1:A3,B1:B3,SUM)")
   expect_true(is_ooxml("=_xlfn.BYROW(A1:B3,_xleta.SUM)"))
+})
+
+test_that("SINGLE and ANCHORARRAY are future functions and PY is worksheet only", {
+  expect_equal(to_xml("=SINGLE(A1:A3)"), "=_xlfn.SINGLE(A1:A3)")
+  expect_equal(to_xml("=ANCHORARRAY(A1)"), "=_xlfn.ANCHORARRAY(A1)")
+  expect_equal(to_xml("=PY(0,1)"), "=_xlfn._xlws.PY(0,1)")
+  expect_equal(function_prefix("PY"), "xlws")
+})
+
+test_that("optional LAMBDA parameters are stored with _xlop.", {
+  expect_equal(to_xml("=LAMBDA(x,[y],IF(ISOMITTED(y),x,x+y))(1)"),
+               "=_xlfn.LAMBDA(_xlpm.x,_xlop.y,IF(_xlfn.ISOMITTED(_xlpm.y),_xlpm.x,_xlpm.x+_xlpm.y))(1)")
+  expect_equal(from_xml("=_xlfn.LAMBDA(_xlpm.x,_xlop.y,IF(_xlfn.ISOMITTED(_xlpm.y),_xlpm.x,_xlpm.x+_xlpm.y))(1)"),
+               "=LAMBDA(x,[y],IF(ISOMITTED(y),x,x+y))(1)")
+})
+
+test_that("LET values are not names, names ignore case and bound names can be called", {
+  expect_equal(to_xml("=LET(a,Rate,a*2)"), "=_xlfn.LET(_xlpm.a,Rate,_xlpm.a*2)")
+  expect_equal(to_xml("=LET(x,1,y,x,x+y)"), "=_xlfn.LET(_xlpm.x,1,_xlpm.y,_xlpm.x,_xlpm.x+_xlpm.y)")
+  expect_equal(to_xml("=LAMBDA(x,X+1)(2)"), "=_xlfn.LAMBDA(_xlpm.x,_xlpm.X+1)(2)")
+  expect_equal(to_xml("=LET(f,LAMBDA(x,x*2),f(3))"), "=_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2),_xlpm.f(3))")
+  expect_equal(from_xml("=_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2),_xlpm.f(3))"), "=LET(f,LAMBDA(x,x*2),f(3))")
+})
+
+test_that("functions inside HSTACK in the GROUPBY function slot get _xleta.", {
+  expect_equal(to_xml("=GROUPBY(A1:A3,B1:B3,HSTACK(SUM,AVERAGE))"),
+               "=_xlfn.GROUPBY(A1:A3,B1:B3,_xlfn.HSTACK(_xleta.SUM,_xleta.AVERAGE))")
+  expect_equal(to_xml("=HSTACK(SUM,AVERAGE)"), "=_xlfn.HSTACK(SUM,AVERAGE)")
+  expect_equal(to_xml("=BYROW({1,2;3,4},SUM)"), "=_xlfn.BYROW({1,2;3,4},_xleta.SUM)")
+})
+
+test_that("trim references are stored as _TRO_ functions", {
+  expect_equal(to_xml("=A1:.A10"), "=_xlfn._TRO_TRAILING(A1:A10)")
+  expect_equal(to_xml("=SUM(A1.:.B5)"), "=SUM(_xlfn._TRO_ALL(A1:B5))")
+  expect_equal(to_xml("=A1.:A10"), "=_xlfn._TRO_LEADING(A1:A10)")
+  expect_equal(to_xml("=A:.A"), "=_xlfn._TRO_TRAILING(A:A)")
+  expect_equal(to_xml("=Sheet1!A1:.B3"), "=_xlfn._TRO_TRAILING(Sheet1!A1:B3)")
+  expect_equal(to_xml("=IF(A1>1.5,2,3)"), "=IF(A1>1.5,2,3)")
+  expect_equal(from_xml("=_xlfn._TRO_TRAILING(A1:A10)"), "=A1:.A10")
+  expect_equal(from_xml("=SUM(_xlfn._TRO_ALL(Sheet1!A1:B5))"), "=SUM(Sheet1!A1.:.B5)")
+  expect_equal(from_xml("=_xlfn._TRO_LEADING(_xlfn.SEQUENCE(3))"), "=TRIMRANGE(SEQUENCE(3),1,1)")
+})
+
+test_that("LAMBDA and LET names are found with a semicolon separator", {
+  local_mocked_bindings(.get_sep = function(locale) if (is.null(locale)) "," else ";",
+                        .locale_to_english = function(fn_name, locale) fn_name)
+  toks <- .tokenise("=LAMBDA(x;y;x+y)(1;2)", sep = ";")
+  expect_equal(.detokenise(.transform_to_xml(toks, locale = "xx", warn_unknown = FALSE)),
+               "=_xlfn.LAMBDA(_xlpm.x,_xlpm.y,_xlpm.x+_xlpm.y)(1,2)")
+})
+
+test_that("TRUE and FALSE are LET values, not names, and _xludf. calls stay as they are", {
+  expect_equal(to_xml("=LET(x,TRUE,x+1)"), "=_xlfn.LET(_xlpm.x,TRUE,_xlpm.x+1)")
+  expect_equal(suppressWarnings(to_xml("=_xludf.TEXTJOIN(\",\",TRUE,A1:A3)")), "=_xludf.TEXTJOIN(\",\",TRUE,A1:A3)")
+})
+
+test_that("calls of defined names and user-defined functions are stored bare", {
+  expect_warning(x <- to_xml("=MyFact(5)"), "Unknown function")
+  expect_equal(x, "=MyFact(5)")
+  expect_equal(function_prefix("MYFACT"), "legacy")
+  expect_equal(suppressWarnings(to_xml("=BYROW(A1:A3,LAMBDA(r,MySum(r)))")),
+               "=_xlfn.BYROW(A1:A3,_xlfn.LAMBDA(_xlpm.r,MySum(_xlpm.r)))")
 })

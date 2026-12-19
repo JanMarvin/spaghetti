@@ -58,7 +58,7 @@ to_xml <- function(formula, locale = NULL, warn_unknown = TRUE) {
   vapply(formula, function(f) {
     if (is.na(f) || !nzchar(f)) return(f)
 
-    tokens <- .tokenise(f, sep = local_sep)
+    tokens <- .merge_trim_refs(.tokenise(f, sep = local_sep))
     out    <- .transform_to_xml(tokens, locale = locale,
                                 warn_unknown = warn_unknown)
     # OOXML always stores "," regardless of locale
@@ -107,6 +107,7 @@ from_xml <- function(formula, locale = NULL) {
   out <- vector("list", n)
   out_n <- 0L
   i   <- 1L
+  seps <- unique(c(",", .get_sep(locale)))
 
   push <- function(tok) {
     out_n <<- out_n + 1L
@@ -134,6 +135,11 @@ from_xml <- function(formula, locale = NULL) {
   pending_fn <- NA_character_
   eta_slot <- c(BYROW = 2L, BYCOL = 2L, REDUCE = 3L, SCAN = 3L, MAKEARRAY = 3L,
                 GROUPBY = 3L, PIVOTBY = 4L, MAP = NA_integer_)
+  worksheet_fns <- c(.spaghetti_env$LEGACY_WORKSHEET, .spaghetti_env$XLFN, .spaghetti_env$XLWS)
+  bound_name <- function(nm) {
+    for (sc in lambda_scope) if (toupper(nm) %in% toupper(sc$params)) return(TRUE)
+    FALSE
+  }
 
   # Peek the value of the next token, or "" if none.
   next_val <- function() if (i + 1L <= n) tokens[[i + 1L]]$val else ""
@@ -207,19 +213,27 @@ from_xml <- function(formula, locale = NULL) {
     }
 
     # ── FUNC token ───────────────────────────────────────────────────────
+    if (tok$type == TOKEN_TYPES$FUNC && bound_name(.strip_prefix(tok$val))) {
+      push(list(type = TOKEN_TYPES$FUNC, val = paste0("_xlpm.", .strip_prefix(tok$val))))
+      pending_fn <- NA_character_
+      i <- i + 1L
+      next
+    }
+
     if (tok$type == TOKEN_TYPES$FUNC) {
       fn_raw <- .strip_prefix(tok$val)
       fn_en  <- toupper(.locale_to_english(fn_raw, locale))
       tier   <- .prefix_for(fn_en)
 
-      # Warn if the function name is not in any known registry tier.
-      # .prefix_for() returns "xlfn" as a safe default for unknowns, so we
-      # detect them via the cached union of all registry tiers.
-      if (warn_unknown && !fn_en %in% .spaghetti_env$ALL_KNOWN) {
+      # A name that is not in any registry tier is a defined name (a named
+      # LAMBDA) or a user-defined function: such calls are stored bare and
+      # keep the spelling of the formula.
+      known <- fn_en %in% .spaghetti_env$ALL_KNOWN
+      if (warn_unknown && !known) {
         .warn_unknown_fn(fn_en)
       }
 
-      prefixed <- switch(tier,
+      prefixed <- if (!known) fn_raw else switch(tier,
                          xlws   = paste0("_xlfn._xlws.", fn_en),
                          xlfn   = paste0("_xlfn.",       fn_en),
                          legacy = fn_en
@@ -242,24 +256,23 @@ from_xml <- function(formula, locale = NULL) {
     if (tok$type == TOKEN_TYPES$IDENT) {
       raw_name <- .strip_prefix(tok$val)
 
-      # Already registered as a bound name in some enclosing scope?
-      is_known_param <- FALSE
-      for (s in lambda_scope) {
-        if (raw_name %in% s$params) {
-          is_known_param <- TRUE
-          break
-        }
-      }
+      # Already registered as a bound name in some enclosing scope? Names
+      # are not case sensitive.
+      is_known_param <- bound_name(raw_name)
 
       # Register as a new bound name only if at depth==1 of the innermost
-      # LAMBDA/LET *and* the next token is "," — that's the invariant
-      # distinguishing param/name slots from body expressions:
+      # LAMBDA/LET *and* the next token is a separator, and for LET only in
+      # the name slots (odd arguments):
       #   LAMBDA(x, y, body)  -> x,y followed by "," ; body never is
-      #   LET(a, 1, b, 2, expr) -> names followed by "," ; expr never is
+      #   LET(a, 1, b, 2, expr) -> a, b in slots 1 and 3; values never are
+      top_call <- if (length(calls) > 0L) calls[[length(calls)]] else NULL
       if (length(lambda_scope) > 0L) {
         top_idx <- length(lambda_scope)
-        if (lambda_scope[[top_idx]]$depth == 1L && next_val() == ",") {
-          if (!(raw_name %in% lambda_scope[[top_idx]]$params)) {
+        name_slot <- !is.null(top_call) && (identical(top_call$fn, "LAMBDA") ||
+                                               (identical(top_call$fn, "LET") && top_call$arg %% 2L == 1L))
+        if (lambda_scope[[top_idx]]$depth == 1L && next_val() %in% seps && name_slot &&
+            !(toupper(raw_name) %in% c("TRUE", "FALSE"))) {
+          if (!(toupper(raw_name) %in% toupper(lambda_scope[[top_idx]]$params))) {
             lambda_scope[[top_idx]]$params <-
               c(lambda_scope[[top_idx]]$params, raw_name)
           }
@@ -268,21 +281,29 @@ from_xml <- function(formula, locale = NULL) {
       }
 
       # A function name given as a whole argument where a function is
-      # expected (eta reduced lambda) is stored with the _xleta. prefix.
+      # expected (eta reduced lambda) is stored with the _xleta. prefix:
+      # the function slot of the LAMBDA helpers and a function inside HSTACK
+      # or VSTACK in the function slot of GROUPBY and PIVOTBY. A LET value
+      # stays bare: it can just as well be a defined name.
       eta_fn <- NA_character_
-      if (!is_known_param && length(calls) > 0L) {
-        top <- calls[[length(calls)]]
+      if (!is_known_param && !is.null(top_call) && !is.na(top_call$fn)) {
         k_next <- skip_ws_forward(i + 1L)
         v_next <- if (is.na(k_next)) "" else tokens[[k_next]]$val
         k_prev <- skip_ws_backward_out()
         v_prev <- if (is.na(k_prev)) "" else out[[k_prev]]$val
-        if (!is.na(top$fn) && top$fn %in% names(eta_slot) && v_prev %in% c("(", ",") &&
-            v_next %in% c(",", ";", ")")) {
-          slot <- eta_slot[[top$fn]]
-          at_slot <- if (is.na(slot)) top$arg >= 2L && v_next == ")" else top$arg == slot
+        whole <- v_prev %in% c("(", ",") && v_next %in% c(seps, ")")
+        at_slot <- FALSE
+        if (whole && top_call$fn %in% names(eta_slot)) {
+          slot <- eta_slot[[top_call$fn]]
+          at_slot <- if (is.na(slot)) top_call$arg >= 2L && v_next == ")" else top_call$arg == slot
+        } else if (whole && top_call$fn %in% c("HSTACK", "VSTACK") && length(calls) > 1L) {
+          up <- calls[[length(calls) - 1L]]
+          at_slot <- !is.na(up$fn) && up$fn %in% c("GROUPBY", "PIVOTBY") &&
+            up$arg == eta_slot[[up$fn]]
+        }
+        if (at_slot) {
           fn_en <- toupper(.locale_to_english(raw_name, locale))
-          worksheet_fns <- c(.spaghetti_env$LEGACY_WORKSHEET, .spaghetti_env$XLFN, .spaghetti_env$XLWS)
-          if (at_slot && fn_en %in% worksheet_fns) eta_fn <- fn_en
+          if (fn_en %in% worksheet_fns) eta_fn <- fn_en
         }
       }
 
@@ -342,6 +363,21 @@ from_xml <- function(formula, locale = NULL) {
     }
 
     # ── OTHER: parens, operators, separators ────────────────────────────
+    if (tok$type == TOKEN_TYPES$OTHER && tok$val == "[" && length(lambda_scope) > 0L &&
+        lambda_scope[[length(lambda_scope)]]$depth == 1L && length(calls) > 0L &&
+        identical(calls[[length(calls)]]$fn, "LAMBDA") && i + 3L <= n &&
+        tokens[[i + 1L]]$type == TOKEN_TYPES$IDENT && tokens[[i + 2L]]$val == "]" &&
+        tokens[[i + 3L]]$val %in% seps) {
+      # [y] declares an optional LAMBDA parameter, stored as _xlop.y; its
+      # uses take _xlpm. like any other parameter.
+      opt <- tokens[[i + 1L]]$val
+      top_idx <- length(lambda_scope)
+      lambda_scope[[top_idx]]$params <- c(lambda_scope[[top_idx]]$params, opt)
+      push(list(type = TOKEN_TYPES$IDENT, val = paste0("_xlop.", opt)))
+      i <- i + 3L
+      next
+    }
+
     if (tok$type == TOKEN_TYPES$OTHER) {
       val <- tok$val
       if (val == "(") {
@@ -356,12 +392,12 @@ from_xml <- function(formula, locale = NULL) {
         }
         paren_depth  <- paren_depth - 1L
       }
-      if ((val == "," || val == ";") && length(calls) > 0L &&
+      if (val %in% seps && length(calls) > 0L &&
           calls[[length(calls)]]$depth == paren_depth) {
         calls[[length(calls)]]$arg <- calls[[length(calls)]]$arg + 1L
       }
       # Normalise any separator token to "," for OOXML storage
-      if (val == "," || val == ";") {
+      if (val %in% seps) {
         push(list(type = TOKEN_TYPES$OTHER, val = ","))
         i <- i + 1L
         next
@@ -413,6 +449,45 @@ from_xml <- function(formula, locale = NULL) {
     }
 
     # FUNC: strip prefix, handle ANCHORARRAY/SINGLE unwrapping, then localise
+    if (tok$type == TOKEN_TYPES$FUNC && startsWith(tok$val, "_xlpm.")) {
+      push(list(type = TOKEN_TYPES$FUNC, val = .strip_prefix(tok$val)))
+      i <- i + 1L
+      next
+    }
+
+    if (tok$type == TOKEN_TYPES$FUNC &&
+        toupper(tok$val) %in% c("_XLFN._TRO_ALL", "_XLFN._TRO_LEADING", "_XLFN._TRO_TRAILING")) {
+      # Trim references: A1.:.B5, A1.:B5 and A1:.B5 when the argument is a
+      # range, otherwise the equivalent TRIMRANGE call.
+      kind <- toupper(substring(tok$val, 12L))
+      if (i + 3L <= n && tokens[[i + 1L]]$val == "(" && tokens[[i + 2L]]$type == TOKEN_TYPES$REF &&
+          tokens[[i + 3L]]$val == ")" && grepl(":", tokens[[i + 2L]]$val, fixed = TRUE)) {
+        rng <- tokens[[i + 2L]]$val
+        at <- max(gregexpr(":", rng, fixed = TRUE)[[1L]])
+        op <- switch(kind, ALL = ".:.", LEADING = ".:", TRAILING = ":.")
+        push(list(type = TOKEN_TYPES$REF,
+                  val = paste0(substr(rng, 1L, at - 1L), op, substring(rng, at + 1L))))
+        i <- i + 4L
+        next
+      }
+      code <- switch(kind, ALL = "3", LEADING = "1", TRAILING = "2")
+      j <- i + 2L
+      depth <- 1L
+      while (j <= n && depth > 0L) {
+        if (tokens[[j]]$val == "(") depth <- depth + 1L
+        if (tokens[[j]]$val == ")") depth <- depth - 1L
+        if (depth > 0L) j <- j + 1L
+      }
+      inner <- if (j - 1L >= i + 2L) .transform_from_xml(tokens[(i + 2L):(j - 1L)], locale = locale, local_sep = local_sep) else list()
+      fn_trim <- if (!is.null(locale)) .english_to_locale("TRIMRANGE", locale) else "TRIMRANGE"
+      push(list(type = TOKEN_TYPES$FUNC, val = fn_trim))
+      push(list(type = TOKEN_TYPES$OTHER, val = "("))
+      for (tk in inner) push(tk)
+      push(list(type = TOKEN_TYPES$OTHER, val = paste0(local_sep, code, local_sep, code, ")")))
+      i <- j + 1L
+      next
+    }
+
     if (tok$type == TOKEN_TYPES$FUNC) {
       fn_clean <- .strip_prefix(tok$val)
       fn_up    <- toupper(fn_clean)
@@ -466,6 +541,8 @@ from_xml <- function(formula, locale = NULL) {
         fn_eta <- substring(tok$val, 8L)
         if (!is.null(locale)) fn_eta <- .english_to_locale(fn_eta, locale)
         push(list(type = TOKEN_TYPES$IDENT, val = fn_eta))
+      } else if (startsWith(tok$val, "_xlop.")) {
+        push(list(type = TOKEN_TYPES$IDENT, val = paste0("[", substring(tok$val, 7L), "]")))
       } else {
         push(list(type = TOKEN_TYPES$IDENT, val = .strip_prefix(tok$val)))
       }
@@ -485,6 +562,49 @@ from_xml <- function(formula, locale = NULL) {
   }
 
   if (out_n < length(out)) length(out) <- out_n
+  out
+}
+
+
+# ── Trim references ─────────────────────────────────────────────────────────
+
+#' Merge the tokens of a trim reference (A1:.B5, A1.:B5, A1.:.B5) into the
+#' stored form _xlfn._TRO_TRAILING(A1:B5), _xlfn._TRO_LEADING(A1:B5) and
+#' _xlfn._TRO_ALL(A1:B5).
+#' @keywords internal
+.merge_trim_refs <- function(tokens) {
+  is_part <- function(v) grepl("^(.+!)?\\$?([A-Za-z]{1,3}\\$?[0-9]*|[0-9]+)$", v)
+  out <- list()
+  i <- 1L
+  n <- length(tokens)
+  while (i <= n) {
+    tok <- tokens[[i]]
+    if (i + 2L <= n && tok$type != TOKEN_TYPES$STRING && tokens[[i + 1L]]$val == ":") {
+      left <- tok$val
+      lead_dot <- endsWith(left, ".")
+      if (lead_dot) left <- substr(left, 1L, nchar(left) - 1L)
+      k <- i + 2L
+      right <- tokens[[k]]$val
+      trail_dot <- FALSE
+      if (right == "." && k + 1L <= n) {
+        trail_dot <- TRUE
+        k <- k + 1L
+        right <- tokens[[k]]$val
+      } else if (grepl("^\\.[0-9]+$", right)) {
+        trail_dot <- TRUE
+        right <- substring(right, 2L)
+      }
+      if ((lead_dot || trail_dot) && is_part(left) && is_part(right)) {
+        kind <- if (lead_dot && trail_dot) "ALL" else if (lead_dot) "LEADING" else "TRAILING"
+        out[[length(out) + 1L]] <- list(type = TOKEN_TYPES$OTHER,
+                                        val = paste0("_xlfn._TRO_", kind, "(", left, ":", right, ")"))
+        i <- k + 1L
+        next
+      }
+    }
+    out[[length(out) + 1L]] <- tok
+    i <- i + 1L
+  }
   out
 }
 

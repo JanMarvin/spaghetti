@@ -10,7 +10,9 @@ function_prefix(fn)
 \item{fn}{Character vector of function names.}
 }
 \value{
-Character vector: \code{"legacy"}, \code{"xlfn"}, or \code{"xlws"}.
+Character vector: \code{"legacy"}, \code{"xlfn"}, or \code{"xlws"}. Names that
+are not in the registry (defined names, user-defined functions) are
+\code{"legacy"}: they are stored without prefix.
 }
 \description{
 Useful for inspecting the registry without running a full translation.
