@@ -1,7 +1,7 @@
 # Check whether a formula is already in OOXML storage format
 
 A formula is considered "already OOXML" if it contains at least one
-`_xlfn.`, `_xlws.`, or `_xlpm.` token.
+`_xlfn.`, `_xlws.`, `_xlpm.`, or `_xleta.` token.
 
 ## Usage
 
