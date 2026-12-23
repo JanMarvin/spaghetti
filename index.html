@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="index.html">spaghetti</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.3.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.3.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -317,9 +317,9 @@
 <td>List available locale codes</td>
 </tr>
 <tr>
-<td><code>check_formula(formula, locale)</code></td>
+<td><code>check_formula(formula, locale, full)</code></td>
 <td>—</td>
-<td>Lint formulas for unknown function names with spelling suggestions</td>
+<td>Lint formulas for unknown function names with spelling suggestions and, with <code>full = TRUE</code>, other problems</td>
 </tr>
 </tbody>
 </table>
@@ -363,6 +363,15 @@
 <span><span class="co"># Works with localised formulas too</span></span>
 <span><span class="fu"><a href="reference/check_formula.html">check_formula</a></span><span class="op">(</span><span class="st">"=SUMMEWENNS(C2:C10; A2:A10; \"Berlin\")"</span>, locale <span class="op">=</span> <span class="st">"de"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; No unknown functions found.</span></span></code></pre></div>
+<p>With <code>full = TRUE</code> brackets, quotes, the number of arguments, documented values of constant arguments and more are checked too, each finding with its position in the formula:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/check_formula.html">check_formula</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"=WEEKNUM(A1,22)"</span>, <span class="st">"=A1+"</span><span class="op">)</span>, full <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="co">#&gt;           formula   fn suggestion position   type</span></span>
+<span><span class="co">#&gt; 1 =WEEKNUM(A1,22) &lt;NA&gt;       &lt;NA&gt;       13  value</span></span>
+<span><span class="co">#&gt; 2            =A1+ &lt;NA&gt;       &lt;NA&gt;        4 syntax</span></span>
+<span><span class="co">#&gt;                                      message</span></span>
+<span><span class="co">#&gt; 1 22 is not a value of argument 2 of WEEKNUM</span></span>
+<span><span class="co">#&gt; 2                  missing operand after '+'</span></span></code></pre></div>
 </div>
 </div>
   </main><aside class="col-md-3"><div class="license">

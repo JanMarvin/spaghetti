@@ -3,7 +3,7 @@
 ## All functions
 
 - [`check_formula()`](https://janmarvin.github.io/spaghetti/reference/check_formula.md)
-  : Check a formula for unknown function names
+  : Check a formula for unknown function names and other problems
 - [`clear_terminology()`](https://janmarvin.github.io/spaghetti/reference/clear_terminology.md)
   : Remove the cached terminology RDS.
 - [`from_xml()`](https://janmarvin.github.io/spaghetti/reference/from_xml.md)
