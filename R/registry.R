@@ -189,6 +189,226 @@
 )
 
 # ---------------------------------------------------------------------------
+# Number of arguments: minimum, maximum, functions
+# Functions that are not listed (XLM macros, PY and others without a documented
+# signature) are not checked.
+# ---------------------------------------------------------------------------
+.spaghetti_env$ARGUMENT_COUNTS <- list(
+  list(0L, 0L, c(
+      "FALSE","NA","NOW","PI","RAND","TODAY","TRUE"
+  )),
+  list(0L, 1L, c(
+      "COLUMN","ROW","SHEET","SHEETS"
+  )),
+  list(0L, 5L, c(
+      "RANDARRAY"
+  )),
+  list(1L, 1L, c(
+      "ABS","ACOS","ACOSH","ACOT","ACOTH","ANCHORARRAY","ARABIC","AREAS","ASC","ASIN","ASINH","ATAN","ATANH",
+      "BAHTTEXT","BIN2DEC","CHAR","CLEAN","CODE","COLUMNS","COS","COSH","COT","COTH","COUNTBLANK","CSC",
+      "CSCH","CUBESETCOUNT","DATESTRING","DATEVALUE","DAY","DBCS","DEGREES","ENCODEURL","ERF.PRECISE","ERFC",
+      "ERFC.PRECISE","ERROR.TYPE","EVEN","EXP","FACT","FACTDOUBLE","FISHER","FISHERINV","FORMULATEXT","GAMMA",
+      "GAMMALN","GAMMALN.PRECISE","GAUSS","HEX2DEC","HOUR","IMABS","IMAGINARY","IMARGUMENT","IMCONJUGATE",
+      "IMCOS","IMCOSH","IMCOT","IMCSC","IMCSCH","IMEXP","IMLN","IMLOG10","IMLOG2","IMREAL","IMSEC","IMSECH",
+      "IMSIN","IMSINH","IMSQRT","IMTAN","INFO","INT","ISBLANK","ISERR","ISERROR","ISEVEN","ISFORMULA",
+      "ISLOGICAL","ISNA","ISNONTEXT","ISNUMBER","ISODD","ISOMITTED","ISOWEEKNUM","ISREF","ISTEXT",
+      "ISTHAIDIGIT","LEN","LENB","LN","LOG10","LOWER","MDETERM","MINUTE","MINVERSE","MONTH","MUNIT","N",
+      "NORM.S.INV","NORMSDIST","NORMSINV","NOT","OCT2DEC","ODD","PHI","PHONETIC","PROPER","RADIANS",
+      "ROUNDBAHTDOWN","ROUNDBAHTUP","ROWS","SEC","SECH","SECOND","SIGN","SIN","SINGLE","SINH","SQRT","SQRTPI",
+      "T","TAN","TANH","THAIDAYOFWEEK","THAIDIGIT","THAIMONTHOFYEAR","THAINUMSOUND","THAINUMSTRING",
+      "THAISTRINGLENGTH","THAIYEAR","TIMEVALUE","TRANSPOSE","TRIM","TYPE","UNICHAR","UNICODE","UPPER","VALUE",
+      "WEBSERVICE","YEAR"
+  )),
+  list(1L, 2L, c(
+      "ARRAYTOTEXT","BIN2HEX","BIN2OCT","CEILING.PRECISE","CELL","DEC2BIN","DEC2HEX","DEC2OCT","DELTA",
+      "DOLLAR","ERF","FLOOR.PRECISE","GESTEP","HEX2BIN","HEX2OCT","HYPERLINK","INDIRECT","IRR","ISO.CEILING",
+      "LEFT","LEFTB","LOG","OCT2BIN","OCT2HEX","RIGHT","RIGHTB","ROMAN","TRUNC","USDOLLAR","VALUETOTEXT",
+      "WEEKDAY","WEEKNUM"
+  )),
+  list(1L, 3L, c(
+      "CEILING.MATH","FIXED","FLOOR.MATH","NUMBERVALUE","TOCOL","TOROW","TRIMRANGE","UNIQUE"
+  )),
+  list(1L, 4L, c(
+      "GROWTH","LINEST","LOGEST","SEQUENCE","SORT","TREND"
+  )),
+  list(1L, 5L, c(
+      "IMAGE"
+  )),
+  list(1L, 255L, c(
+      "AND","AVEDEV","AVERAGE","AVERAGEA","CONCAT","CONCATENATE","COUNT","COUNTA","CUBEVALUE","DEVSQ","GCD",
+      "GEOMEAN","HARMEAN","HSTACK","IMPRODUCT","IMSUM","KURT","LAMBDA","LCM","MAX","MAXA","MEDIAN","MIN",
+      "MINA","MODE","MODE.MULT","MODE.SNGL","MULTINOMIAL","OR","PRODUCT","SKEW","SKEW.P","STDEV","STDEV.P",
+      "STDEV.S","STDEVA","STDEVP","STDEVPA","SUM","SUMPRODUCT","SUMSQ","VAR","VAR.P","VAR.S","VARA","VARP",
+      "VARPA","VSTACK","XOR"
+  )),
+  list(2L, 2L, c(
+      "ATAN2","BESSELI","BESSELJ","BESSELK","BESSELY","BITAND","BITLSHIFT","BITOR","BITRSHIFT","BITXOR",
+      "BYCOL","BYROW","CEILING","CHIDIST","CHIINV","CHISQ.DIST.RT","CHISQ.INV","CHISQ.INV.RT","CHISQ.TEST",
+      "CHITEST","COMBIN","COMBINA","CORREL","COUNTIF","COVAR","COVARIANCE.P","COVARIANCE.S","DAYS","DECIMAL",
+      "DOLLARDE","DOLLARFR","EDATE","EFFECT","EOMONTH","EXACT","F.TEST","FIELDVALUE","FILTERXML","FLOOR",
+      "FREQUENCY","FTEST","FVSCHEDULE","IFERROR","IFNA","IMDIV","IMPOWER","IMSUB","INTERCEPT","LARGE","MMULT",
+      "MOD","MROUND","NOMINAL","NORM.S.DIST","NUMBERSTRING","PEARSON","PERCENTILE","PERCENTILE.EXC",
+      "PERCENTILE.INC","PERCENTOF","PERMUT","PERMUTATIONA","POWER","QUARTILE","QUARTILE.EXC","QUARTILE.INC",
+      "QUOTIENT","RANDBETWEEN","REPT","ROUND","ROUNDDOWN","ROUNDUP","RSQ","SLOPE","SMALL","STEYX","SUMX2MY2",
+      "SUMX2PY2","SUMXMY2","T.DIST.2T","T.DIST.RT","T.INV","T.INV.2T","TEXT","TINV","TRIMMEAN"
+  )),
+  list(2L, 3L, c(
+      "AVERAGEIF","BASE","COMPLEX","CUBEMEMBER","DAYS360","DROP","FILTER","FIND","FINDB","IF","LOOKUP",
+      "MATCH","NETWORKDAYS","PERCENTRANK","PERCENTRANK.EXC","PERCENTRANK.INC","RANK","RANK.AVG","RANK.EQ",
+      "REGEXTEST","SEARCH","SEARCHB","SUMIF","TAKE","WORKDAY","WRAPCOLS","WRAPROWS","XIRR","YEARFRAC",
+      "Z.TEST","ZTEST"
+  )),
+  list(2L, 4L, c(
+      "EXPAND","FORECAST.ETS.SEASONALITY","INDEX","NETWORKDAYS.INTL","REGEXEXTRACT","WORKDAY.INTL","XMATCH"
+  )),
+  list(2L, 5L, c(
+      "ADDRESS","CUBESET"
+  )),
+  list(2L, 6L, c(
+      "TEXTAFTER","TEXTBEFORE","TEXTSPLIT"
+  )),
+  list(2L, 254L, c(
+      "COUNTIFS","IFS"
+  )),
+  list(2L, 255L, c(
+      "CHOOSE","CHOOSECOLS","CHOOSEROWS","GETPIVOTDATA","MAP","NPV","SORTBY","SUBTOTAL"
+  )),
+  list(3L, 3L, c(
+      "BINOM.INV","CHISQ.DIST","CONFIDENCE","CONFIDENCE.NORM","CONFIDENCE.T","CONVERT","CRITBINOM",
+      "CUBEMEMBERPROPERTY","DATE","DATEDIF","DAVERAGE","DCOUNT","DCOUNTA","DGET","DMAX","DMIN","DPRODUCT",
+      "DSTDEV","DSTDEVP","DSUM","DVAR","DVARP","EXPON.DIST","EXPONDIST","F.DIST.RT","F.INV","F.INV.RT",
+      "FDIST","FINV","FORECAST","FORECAST.LINEAR","GAMMA.INV","GAMMAINV","LOGINV","LOGNORM.INV","LOGNORMDIST",
+      "MAKEARRAY","MID","MIDB","MIRR","NEGBINOMDIST","NORM.INV","NORMINV","PDURATION","POISSON",
+      "POISSON.DIST","REDUCE","RRI","SCAN","SLN","STANDARDIZE","T.DIST","TBILLEQ","TBILLPRICE","TBILLYIELD",
+      "TDIST","TIME","XNPV"
+  )),
+  list(3L, 4L, c(
+      "BINOM.DIST.RANGE","COUPDAYBS","COUPDAYS","COUPDAYSNC","COUPNCD","COUPNUM","COUPPCD","CUBEKPIMEMBER",
+      "CUBERANKEDMEMBER","HLOOKUP","PROB","SUBSTITUTE","VLOOKUP"
+  )),
+  list(3L, 5L, c(
+      "ACCRINTM","BETA.INV","BETADIST","BETAINV","FV","NPER","OFFSET","PMT","PV","REGEXREPLACE"
+  )),
+  list(3L, 6L, c(
+      "FORECAST.ETS","FORECAST.ETS.STAT","RATE","XLOOKUP"
+  )),
+  list(3L, 7L, c(
+      "FORECAST.ETS.CONFINT"
+  )),
+  list(3L, 8L, c(
+      "GROUPBY"
+  )),
+  list(3L, 254L, c(
+      "SWITCH"
+  )),
+  list(3L, 255L, c(
+      "AGGREGATE","AVERAGEIFS","LET","MAXIFS","MINIFS","RTD","SUMIFS","TEXTJOIN"
+  )),
+  list(4L, 4L, c(
+      "BINOM.DIST","BINOMDIST","F.DIST","GAMMA.DIST","GAMMADIST","HYPGEOMDIST","ISPMT","LOGNORM.DIST",
+      "NEGBINOM.DIST","NORM.DIST","NORMDIST","REPLACE","REPLACEB","SERIESSUM","SYD","T.TEST","TTEST",
+      "WEIBULL","WEIBULL.DIST"
+  )),
+  list(4L, 5L, c(
+      "DB","DDB","DISC","INTRATE","PRICEDISC","RECEIVED","YIELDDISC"
+  )),
+  list(4L, 6L, c(
+      "BETA.DIST","IPMT","PPMT"
+  )),
+  list(4L, 11L, c(
+      "PIVOTBY"
+  )),
+  list(5L, 5L, c(
+      "HYPGEOM.DIST"
+  )),
+  list(5L, 6L, c(
+      "DURATION","MDURATION","PRICEMAT","YIELDMAT"
+  )),
+  list(5L, 7L, c(
+      "VDB"
+  )),
+  list(5L, 8L, c(
+      "ACCRINT"
+  )),
+  list(6L, 6L, c(
+      "CUMIPMT","CUMPRINC"
+  )),
+  list(6L, 7L, c(
+      "AMORDEGRC","AMORLINC","PRICE","YIELD"
+  )),
+  list(7L, 8L, c(
+      "ODDLPRICE","ODDLYIELD"
+  )),
+  list(8L, 9L, c(
+      "ODDFPRICE","ODDFYIELD"
+  ))
+)
+
+.spaghetti_env$MIN_ARGS <- unlist(lapply(.spaghetti_env$ARGUMENT_COUNTS, function(x) {
+  stats::setNames(rep(x[[1]], length(x[[3]])), x[[3]])
+}))
+.spaghetti_env$MAX_ARGS <- unlist(lapply(.spaghetti_env$ARGUMENT_COUNTS, function(x) {
+  stats::setNames(rep(x[[2]], length(x[[3]])), x[[3]])
+}))
+
+# Functions whose arguments beyond the minimum come in pairs
+.spaghetti_env$PAIRED_ARGS <- c("AVERAGEIFS", "COUNTIFS", "IFS", "LET", "MAXIFS", "MINIFS", "SUMIFS")
+
+# Arguments with a documented set of values: function, argument, values
+.spaghetti_env$ARGUMENT_VALUES <- list(
+  list("AGGREGATE", 1L, 1:19),
+  list("AGGREGATE", 2L, 0:7),
+  list("SUBTOTAL", 1L, c(1:11, 101:111)),
+  list("WEEKDAY", 2L, c(1:3, 11:17)),
+  list("WEEKNUM", 2L, c(1:2, 11:17, 21)),
+  list("DATEDIF", 3L, c("Y", "M", "D", "MD", "YM", "YD")),
+  list("CUMIPMT", 6L, 0:1),
+  list("CUMPRINC", 6L, 0:1),
+  list("XLOOKUP", 6L, c(-2, -1, 1, 2)),
+  list("XMATCH", 4L, c(-2, -1, 1, 2)),
+  # day count basis
+  list("ACCRINT", 7L, 0:4),
+  list("ACCRINTM", 5L, 0:4),
+  list("COUPDAYBS", 4L, 0:4),
+  list("COUPDAYS", 4L, 0:4),
+  list("COUPDAYSNC", 4L, 0:4),
+  list("COUPNCD", 4L, 0:4),
+  list("COUPNUM", 4L, 0:4),
+  list("COUPPCD", 4L, 0:4),
+  list("DISC", 5L, 0:4),
+  list("DURATION", 6L, 0:4),
+  list("INTRATE", 5L, 0:4),
+  list("MDURATION", 6L, 0:4),
+  list("ODDFPRICE", 9L, 0:4),
+  list("ODDFYIELD", 9L, 0:4),
+  list("ODDLPRICE", 8L, 0:4),
+  list("ODDLYIELD", 8L, 0:4),
+  list("PRICE", 7L, 0:4),
+  list("PRICEDISC", 5L, 0:4),
+  list("PRICEMAT", 6L, 0:4),
+  list("RECEIVED", 5L, 0:4),
+  list("YEARFRAC", 3L, 0:4),
+  list("YIELD", 7L, 0:4),
+  list("YIELDDISC", 5L, 0:4),
+  list("YIELDMAT", 6L, 0:4),
+  # coupon payments per year
+  list("COUPDAYBS", 3L, c(1, 2, 4)),
+  list("COUPDAYS", 3L, c(1, 2, 4)),
+  list("COUPDAYSNC", 3L, c(1, 2, 4)),
+  list("COUPNCD", 3L, c(1, 2, 4)),
+  list("COUPNUM", 3L, c(1, 2, 4)),
+  list("COUPPCD", 3L, c(1, 2, 4)),
+  list("DURATION", 5L, c(1, 2, 4)),
+  list("MDURATION", 5L, c(1, 2, 4)),
+  list("ODDFPRICE", 8L, c(1, 2, 4)),
+  list("ODDFYIELD", 8L, c(1, 2, 4)),
+  list("ODDLPRICE", 7L, c(1, 2, 4)),
+  list("ODDLYIELD", 7L, c(1, 2, 4)),
+  list("PRICE", 6L, c(1, 2, 4)),
+  list("YIELD", 6L, c(1, 2, 4))
+)
+
+# ---------------------------------------------------------------------------
 # Lookup helpers
 # ---------------------------------------------------------------------------
 

@@ -1,0 +1,507 @@
+# R/check.R
+
+#' Check a formula for unknown function names and other problems
+#'
+#' Tokenises a formula and reports any function names that are not in the
+#' function registry, with spelling suggestions for likely typos. With
+#' `full = TRUE` the formula is also checked for problems that make
+#' spreadsheet software reject it or return an error.
+#'
+#' Unlike `to_xml()`, this does not translate — it is a pure linting pass.
+#'
+#' The full check reports these types:
+#' * `"function"`: unknown function name.
+#' * `"bracket"`: missing or extra `(`, `[` or `{`, or empty brackets.
+#' * `"quote"`: unclosed text or quoted sheet name.
+#' * `"syntax"`: empty formula, operator without operand, or `;` where the
+#'   argument separator is `,`.
+#' * `"arguments"`: wrong number of arguments. Functions without a documented
+#'   number of arguments are not checked.
+#' * `"value"`: a constant outside of the documented values of an argument.
+#'   Only constants written in the formula are checked.
+#' * `"array"`: rows of an array constant differ in length (only for formulas
+#'   with `,` as argument separator).
+#' * `"nesting"`: more than 64 levels of nested functions.
+#' * `"eta"`: in a formula in storage format, a built-in function passed as a
+#'   value without `_xleta.`.
+#' * `"reference"`: a reference beyond the last cell, `XFD1048576`. Without
+#'   `$`, a text such as `XFE1` can be a defined name and the message says so.
+#'   Names of four or more letters followed by digits are not reported.
+#'
+#' Names bound by `LET` or `LAMBDA` and the `_TRO_` functions of the storage
+#' format are not reported as unknown when `full = TRUE`.
+#'
+#' Arguments and constants are not checked in a formula with missing or extra
+#' brackets or unclosed quotes.
+#'
+#' @param formula  Character scalar or vector of formulas, with or without
+#'                 leading `=`.
+#' @param locale   Locale code or NULL. When set, localised names are
+#'                 translated before checking.
+#' @param full     Logical. If `TRUE`, run all checks instead of only looking
+#'                 for unknown function names.
+#'
+#' @return A data frame with columns `formula`, `fn`, `suggestion`.
+#'   `fn` is the unknown function name. `suggestion` is a comma-separated
+#'   string of close matches, or `NA` if no suggestion was found.
+#'   With `full = TRUE` there are three more columns: `position`, the position
+#'   of the finding in `formula` in characters, `type` (see above) and
+#'   `message`. `fn` and `suggestion` are `NA` for all types but `"function"`.
+#'   Returns an empty data frame (invisibly) if no issues are found.
+#'
+#' @export
+#' @examples
+#' check_formula("=SUIM(A1:A10)")          # typo: SUIM -> SUM
+#' check_formula("=VLOKUP(A1,B:B,2,0)")    # typo: VLOKUP -> VLOOKUP
+#' check_formula(c("=SUM(A1)", "=FLITER(A1:A10,B1:B10>0)"))
+#'
+#' check_formula("=IF(A1>0, ROUND(A1), 0", full = TRUE)
+#' check_formula(c("=WEEKNUM(A1,22)", "=A1+"), full = TRUE)
+check_formula <- function(formula, locale = NULL, full = FALSE) {
+  stopifnot(is.character(formula), isTRUE(full) || isFALSE(full))
+
+  all_known <- .spaghetti_env$ALL_KNOWN
+  local_sep <- .get_sep(locale)
+  issues    <- list()
+
+  for (f in formula) {
+    if (full) {
+      if (!is.na(f)) issues <- c(issues, .check_full(f, locale))
+      next
+    }
+    if (is.na(f) || !nzchar(f)) next
+    tokens <- .tokenise(f, sep = local_sep)
+
+    for (tok in tokens) {
+      if (tok$type != TOKEN_TYPES$FUNC) next
+
+      fn_raw <- .strip_prefix(tok$val)
+      fn_en  <- toupper(.locale_to_english(fn_raw, locale))
+
+      if (!fn_en %in% all_known) {
+        suggestions <- .spell_suggest(fn_en)
+        issues[[length(issues) + 1L]] <- data.frame(
+          formula    = f,
+          fn         = fn_en,
+          suggestion = if (length(suggestions) > 0L)
+            paste(suggestions, collapse = ", ")
+          else NA_character_,
+          stringsAsFactors = FALSE
+        )
+      }
+    }
+  }
+
+  if (length(issues) == 0L) {
+    empty <- data.frame(
+      formula = character(0), fn = character(0),
+      suggestion = character(0), stringsAsFactors = FALSE
+    )
+    if (full) {
+      empty$position <- integer(0)
+      empty$type     <- character(0)
+      empty$message  <- character(0)
+      message("No problems found.")
+    } else {
+      message("No unknown functions found.")
+    }
+    return(invisible(empty))
+  }
+
+  do.call(rbind, issues)
+}
+
+# All checks of one formula. Returns a list of one row data frames, ordered by
+# position.
+.check_full <- function(formula, locale) {
+  sep       <- .get_sep(locale)
+  chars     <- strsplit(formula, "", fixed = TRUE)[[1L]]
+  found     <- list()
+  # findings on arguments, dropped if brackets or quotes are broken
+  arg_found <- list()
+  broken    <- FALSE
+
+  add <- function(position, type, message, fn = NA_character_, suggestion = NA_character_) {
+    data.frame(formula = formula, fn = fn, suggestion = suggestion,
+               position = as.integer(position), type = type, message = message,
+               stringsAsFactors = FALSE)
+  }
+
+  body <- if (startsWith(formula, "=")) substring(formula, 2L) else formula
+  if (!nzchar(trimws(body))) return(list(add(1L, "syntax", "empty formula")))
+
+  # Quotes inside of square brackets belong to a column name, such as the
+  # escape in Table1['#Items]. Mask them, the length stays the same.
+  masked <- chars
+  depth <- 0L
+  quote <- ""
+  i <- 1L
+  while (i <= length(chars)) {
+    ch <- chars[i]
+    if (nzchar(quote)) {
+      if (ch == quote) quote <- ""
+    } else if (depth > 0L && ch == "'") {
+      masked[i] <- "x"
+      if (i < length(chars)) masked[i + 1L] <- "x"
+      i <- i + 1L
+    } else if (depth > 0L && ch == '"') {
+      masked[i] <- "x"
+    } else if (ch == '"' || ch == "'") {
+      quote <- ch
+    } else if (ch == "[") {
+      depth <- depth + 1L
+    } else if (ch == "]") {
+      depth <- depth - 1L
+    }
+    i <- i + 1L
+  }
+  tokens <- .tokenise(paste(masked, collapse = ""), sep = sep)
+  n <- length(tokens)
+
+  # position of every token in the formula; merged ranges lost their spaces
+  position <- integer(n)
+  at <- if (startsWith(formula, "=")) 2L else 1L
+  for (k in seq_len(n)) {
+    val <- strsplit(tokens[[k]]$val, "", fixed = TRUE)[[1L]]
+    for (j in seq_along(val)) {
+      while (at < length(masked) && masked[at] != val[j]) at <- at + 1L
+      if (j == 1L) position[k] <- at
+      at <- at + 1L
+    }
+  }
+
+  worksheet_fns <- c(.spaghetti_env$LEGACY_WORKSHEET, .spaghetti_env$XLFN, .spaghetti_env$XLWS)
+  # the argument of these functions that takes a function; MAP takes it last
+  eta_slot <- c(BYROW = 2L, BYCOL = 2L, REDUCE = 3L, SCAN = 3L, MAKEARRAY = 3L,
+                GROUPBY = 3L, PIVOTBY = 4L, MAP = 0L)
+  storage <- is_ooxml(formula)
+
+  frames    <- list()      # open round brackets
+  squares   <- integer(0)  # positions of open square brackets
+  bound     <- character(0) # names of LET and LAMBDA
+  pending   <- NULL        # function name waiting for its bracket
+  prev      <- "start"     # start, open, sep, operator, operand
+  prev_val  <- ""
+  prev_pos  <- 0L
+  deepest   <- FALSE
+
+  for (k in seq_len(n)) {
+    type <- tokens[[k]]$type
+    val  <- tokens[[k]]$val
+    pos  <- position[k]
+    other <- type == TOKEN_TYPES$OTHER
+    if (other && !nzchar(trimws(val))) next
+    first <- substr(val, 1L, 1L)
+
+    # unclosed text, quoted sheet name or array constant
+    if (type == TOKEN_TYPES$STRING || (other && first == "'")) {
+      quotes <- sum(strsplit(val, "", fixed = TRUE)[[1L]] == first)
+      if (quotes %% 2L == 1L) {
+        found <- c(found, list(add(pos, "quote", if (first == "'") "unclosed quoted sheet name" else "unclosed text")))
+        broken <- TRUE
+      }
+    }
+
+    # square brackets of references; they can be spread over several tokens
+    if (type == TOKEN_TYPES$REF || (other && first == "[") || (other && val == "]")) {
+      quoted <- FALSE
+      at <- pos - 1L
+      for (ch in strsplit(val, "", fixed = TRUE)[[1L]]) {
+        at <- at + 1L
+        if (ch == "'") {
+          quoted <- !quoted
+        } else if (!quoted && ch == "[") {
+          squares <- c(squares, at)
+        } else if (!quoted && ch == "]") {
+          if (length(squares) == 0L) {
+            found <- c(found, list(add(at, "bracket", "extra ']'")))
+            broken <- TRUE
+          } else {
+            squares <- squares[-length(squares)]
+          }
+        }
+      }
+    }
+
+    # what kind of token is this?
+    kind <- "operand"
+    if (length(squares) > 0L || (other && val %in% c("[", "]"))) {
+      kind <- "operand"
+    } else if (type == TOKEN_TYPES$IMPLICIT) {
+      kind <- "prefix"
+    } else if (type == TOKEN_TYPES$ANCHOR) {
+      kind <- "postfix"
+    } else if (type == TOKEN_TYPES$FUNC) {
+      kind <- "function"
+    } else if (other) {
+      if (val == "(") {
+        kind <- "open"
+      } else if (val == ")") {
+        kind <- "close"
+      } else if (val == sep) {
+        kind <- "sep"
+      } else if (val %in% c("+", "-")) {
+        kind <- if (prev == "operand") "operator" else "prefix"
+      } else if (val %in% c("*", "/", "^", "&", "=", "<", ">", ":")) {
+        kind <- "operator"
+      } else if (val == "%") {
+        kind <- "postfix"
+      }
+    }
+
+    # <=, >= and <> arrive as two tokens
+    if (kind == "operator" && prev == "operator" && pos == prev_pos + 1L &&
+        paste0(prev_val, val) %in% c("<=", ">=", "<>")) {
+      prev_val <- paste0(prev_val, val)
+      prev_pos <- pos
+      next
+    }
+
+    if (kind %in% c("operator", "postfix") && prev != "operand") {
+      found <- c(found, list(add(pos, "syntax", paste0("missing operand before '", val, "'"))))
+    }
+    if (kind %in% c("close", "sep") && prev %in% c("operator", "prefix")) {
+      found <- c(found, list(add(prev_pos, "syntax", paste0("missing operand after '", prev_val, "'"))))
+    }
+
+    top <- length(frames)
+    # collect the tokens of the current argument of every open function
+    if (top > 0L && kind != "sep" && kind != "close") {
+      for (j in seq_len(top)) frames[[j]]$content <- TRUE
+      frames[[top]]$arg <- c(frames[[top]]$arg, list(list(type = type, val = val, pos = pos)))
+    }
+
+    if (other && val == ";" && sep == "," && length(squares) == 0L) {
+      found <- c(found, list(add(pos, "syntax", "unexpected ';', the argument separator is ','")))
+      if (top > 0L) frames[[top]]$unsure <- TRUE
+    }
+    # a comma can be a decimal mark or a separator in other locales
+    if (other && val == "," && sep == ";" && top > 0L) frames[[top]]$unsure <- TRUE
+
+    # array constants
+    if (other && first == "{") {
+      rows <- integer(0)
+      columns <- 1L
+      level <- 0L
+      quoted <- FALSE
+      for (ch in strsplit(val, "", fixed = TRUE)[[1L]]) {
+        if (ch == '"') {
+          quoted <- !quoted
+        } else if (!quoted && ch == "{") {
+          level <- level + 1L
+        } else if (!quoted && ch == "}") {
+          level <- level - 1L
+        } else if (!quoted && ch == ",") {
+          columns <- columns + 1L
+        } else if (!quoted && ch == ";") {
+          rows <- c(rows, columns)
+          columns <- 1L
+        }
+      }
+      rows <- c(rows, columns)
+      if (quoted) {
+        found <- c(found, list(add(pos, "quote", "unclosed text in array constant")))
+        broken <- TRUE
+      } else if (level > 0L) {
+        found <- c(found, list(add(pos, "bracket", "missing '}'")))
+        broken <- TRUE
+      } else if (sep == "," && length(unique(rows)) > 1L) {
+        found <- c(found, list(add(pos, "array", "rows of the array constant differ in length")))
+      }
+    } else if (other && val == "}") {
+      found <- c(found, list(add(pos, "bracket", "extra '}'")))
+      broken <- TRUE
+    }
+
+    # references beyond the last cell
+    if (type == TOKEN_TYPES$REF && length(squares) == 0L && !grepl("[", sub("^.*!", "", val), fixed = TRUE)) {
+      area <- sub("^.*!", "", val)
+      # the lexer splits names such as Sheet1!abc1_x; do not report a part
+      split_name <- k < n && substr(tokens[[k + 1L]]$val, 1L, 1L) %in% c("_", ".") &&
+        position[k + 1L] == pos + nchar(val)
+      for (part in strsplit(area, ":", fixed = TRUE)[[1L]]) {
+        plain <- toupper(gsub("$", "", trimws(part), fixed = TRUE))
+        column <- sub("[0-9]+$", "", plain)
+        row <- substring(plain, nchar(column) + 1L)
+        beyond <- nchar(column) > 3L || (nchar(column) == 3L && match(substr(column, 1L, 1L), LETTERS) * 676L +
+                                           match(substr(column, 2L, 2L), LETTERS) * 26L +
+                                           match(substr(column, 3L, 3L), LETTERS) > 16384L)
+        beyond <- beyond || (nzchar(row) && as.numeric(row) > 1048576)
+        if (!beyond || split_name) next
+        if (grepl("$", part, fixed = TRUE) || !nzchar(column)) {
+          found <- c(found, list(add(pos, "reference", paste0("'", part, "' is beyond the last cell XFD1048576"))))
+        } else if (nzchar(row) && nchar(column) <= 3L) {
+          found <- c(found, list(add(pos, "reference", paste0(
+            "hint: '", part, "' is beyond the last cell XFD1048576, it can only be a defined name"
+          ))))
+        }
+      }
+    }
+
+    if (kind == "function") {
+      fn <- toupper(.locale_to_english(.strip_prefix(val), locale))
+      # names of LET and LAMBDA and the trim reference functions of the storage
+      # format are not in the registry, but they are fine
+      local_name <- startsWith(val, "_xlpm.") || fn %in% bound
+      if (!fn %in% .spaghetti_env$ALL_KNOWN && !local_name && !startsWith(fn, "_TRO_")) {
+        suggestions <- .spell_suggest(fn)
+        found <- c(found, list(add(
+          pos, "function", paste0("unknown function ", fn), fn = fn,
+          suggestion = if (length(suggestions) > 0L) paste(suggestions, collapse = ", ") else NA_character_
+        )))
+      }
+      # a name of LET or LAMBDA, or a name the lexer cut off (non-ASCII)
+      cut_off <- k > 1L && position[k - 1L] + nchar(tokens[[k - 1L]]$val) == pos &&
+        any(utf8ToInt(tokens[[k - 1L]]$val) > 127L)
+      if (local_name || cut_off) fn <- ""
+      pending <- list(fn = fn, pos = pos)
+    } else if (kind == "open") {
+      frame <- list(fn = "", pos = pos, call = FALSE, value_call = prev == "operand", seps = 0L,
+                    content = FALSE, unsure = FALSE, arg = list(), args = list())
+      if (!is.null(pending)) {
+        frame$fn <- pending$fn
+        frame$pos <- pending$pos
+        frame$call <- TRUE
+        frame$value_call <- FALSE
+        pending <- NULL
+      }
+      frames <- c(frames, list(frame))
+      calls <- sum(vapply(frames, function(x) x$call, logical(1)))
+      if (calls > 64L && !deepest) {
+        found <- c(found, list(add(frame$pos, "nesting", "functions are nested deeper than 64 levels")))
+        deepest <- TRUE
+      }
+    } else if (kind == "sep") {
+      if (top == 0L || (!frames[[top]]$call && !frames[[top]]$value_call)) {
+        # union of references
+        if (prev %in% c("start", "open", "sep")) {
+          found <- c(found, list(add(pos, "syntax", paste0("missing operand before '", val, "'"))))
+        }
+      }
+      if (top > 0L) {
+        arg <- frames[[top]]$arg
+        if (frames[[top]]$fn %in% c("LET", "LAMBDA") && length(arg) == 1L) {
+          bound <- c(bound, toupper(.strip_prefix(arg[[1L]]$val)))
+        }
+        frames[[top]]$args <- c(frames[[top]]$args, list(arg))
+        frames[[top]]$arg <- list()
+        frames[[top]]$seps <- frames[[top]]$seps + 1L
+      }
+    } else if (kind == "close") {
+      if (top == 0L) {
+        found <- c(found, list(add(pos, "bracket", "extra ')'")))
+        broken <- TRUE
+        kind <- "operand"
+      } else {
+        frame <- frames[[top]]
+        frames <- frames[-top]
+        args <- c(frame$args, list(frame$arg))
+        count <- if (frame$seps == 0L && !frame$content) 0L else length(args)
+        kind <- "operand"
+
+        if (!frame$call && !frame$value_call) {
+          if (count == 0L) {
+            found <- c(found, list(add(frame$pos, "bracket", "empty brackets")))
+          } else if (prev == "sep") {
+            found <- c(found, list(add(pos, "syntax", "missing operand before ')'")))
+          }
+        }
+
+        fn <- frame$fn
+        lo <- unname(.spaghetti_env$MIN_ARGS[fn])
+        hi <- unname(.spaghetti_env$MAX_ARGS[fn])
+        if (frame$call && !frame$unsure && !is.na(lo)) {
+          wrong <- ""
+          if (count < lo || count > hi) {
+            wrong <- paste0(fn, " takes ", if (lo == hi) lo else paste(lo, "to", hi),
+                            if (hi == 1L) " argument" else " arguments", ", not ", count)
+          } else if (fn %in% .spaghetti_env$PAIRED_ARGS && (count - lo) %% 2L != 0L) {
+            wrong <- paste0("the arguments of ", fn, " come in pairs, one is missing or extra")
+          }
+          if (nzchar(wrong)) arg_found <- c(arg_found, list(add(frame$pos, "arguments", wrong)))
+        }
+
+        if (frame$call && !frame$unsure) {
+          # constants with a documented set of values
+          for (rule in .spaghetti_env$ARGUMENT_VALUES) {
+            if (rule[[1L]] != fn || rule[[2L]] > count) next
+            arg <- args[[rule[[2L]]]]
+            sign <- 1
+            if (length(arg) == 2L && arg[[1L]]$val %in% c("+", "-")) {
+              if (arg[[1L]]$val == "-") sign <- -1
+              arg <- arg[2L]
+            }
+            if (length(arg) != 1L) next
+            text <- arg[[1L]]$val
+            allowed <- rule[[3L]]
+            if (is.character(allowed)) {
+              if (arg[[1L]]$type != TOKEN_TYPES$STRING) next
+              bad <- !toupper(substr(text, 2L, nchar(text) - 1L)) %in% allowed
+            } else {
+              if (arg[[1L]]$type != TOKEN_TYPES$OTHER) next
+              number <- suppressWarnings(as.numeric(text))
+              if (is.na(number)) next
+              bad <- !trunc(sign * number) %in% allowed
+              if (sign < 0) text <- paste0("-", text)
+            }
+            if (bad) {
+              arg_found <- c(arg_found, list(add(arg[[1L]]$pos, "value", paste0(
+                text, " is not a value of argument ", rule[[2L]], " of ", fn
+              ))))
+            }
+          }
+
+          # a function passed as a value, in the storage format
+          if (storage) {
+            slots <- integer(0)
+            if (fn %in% names(eta_slot)) {
+              slot <- eta_slot[[fn]]
+              if (slot == 0L && count >= 2L) slot <- count
+              if (slot > 0L && slot <= count) slots <- slot
+            } else if (fn %in% c("HSTACK", "VSTACK") && length(frames) > 0L) {
+              up <- frames[[length(frames)]]
+              if (up$fn %in% c("GROUPBY", "PIVOTBY") && up$seps + 1L == eta_slot[[up$fn]]) slots <- seq_len(count)
+            }
+            for (slot in slots) {
+              arg <- args[[slot]]
+              if (length(arg) == 1L && arg[[1L]]$type == TOKEN_TYPES$IDENT && toupper(arg[[1L]]$val) %in% worksheet_fns) {
+                arg_found <- c(arg_found, list(add(arg[[1L]]$pos, "eta", paste0(
+                  "function ", arg[[1L]]$val, " passed as a value needs the _xleta. prefix"
+                ))))
+              }
+            }
+          }
+        }
+      }
+    }
+
+    prev <- if (kind == "postfix") "operand" else kind
+    prev_val <- val
+    prev_pos <- pos
+  }
+
+  if (prev %in% c("operator", "prefix")) {
+    found <- c(found, list(add(prev_pos, "syntax", paste0("missing operand after '", prev_val, "'"))))
+  } else if (prev == "sep" && length(frames) == 0L) {
+    found <- c(found, list(add(prev_pos, "syntax", paste0("missing operand after '", prev_val, "'"))))
+  }
+  # an unclosed quote, '{' or '[' swallows the rest of the formula, so the
+  # round brackets are not reported in this case
+  swallowed <- any(vapply(found, function(x) x$type == "quote" || x$message == "missing '}'", logical(1)))
+  if (!swallowed) {
+    for (pos in squares) {
+      found <- c(found, list(add(pos, "bracket", "missing ']'")))
+      broken <- TRUE
+    }
+    if (length(squares) == 0L) {
+      for (frame in frames) {
+        found <- c(found, list(add(frame$pos, "bracket", "missing ')'")))
+        broken <- TRUE
+      }
+    }
+  }
+
+  if (!broken) found <- c(found, arg_found)
+  if (length(found) == 0L) return(found)
+  found[order(vapply(found, function(x) x$position, integer(1)))]
+}

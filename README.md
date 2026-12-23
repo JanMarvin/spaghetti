@@ -242,7 +242,7 @@ print(readable_de)
 | `is_ooxml(formula)` | — | Detect whether a formula is already prefixed |
 | `function_prefix(fn)` | — | Check which tier a function name falls into |
 | `supported_locales()` | — | List available locale codes |
-| `check_formula(formula, locale)` | — | Lint formulas for unknown function names with spelling suggestions |
+| `check_formula(formula, locale, full)` | — | Lint formulas for unknown function names with spelling suggestions and, with `full = TRUE`, other problems |
 
 ## Localisation
 
@@ -292,4 +292,18 @@ check_formula(c(
 # Works with localised formulas too
 check_formula("=SUMMEWENNS(C2:C10; A2:A10; \"Berlin\")", locale = "de")
 #> No unknown functions found.
+```
+
+With `full = TRUE` brackets, quotes, the number of arguments, documented
+values of constant arguments and more are checked too, each finding with its
+position in the formula:
+
+``` r
+check_formula(c("=WEEKNUM(A1,22)", "=A1+"), full = TRUE)
+#>           formula   fn suggestion position   type
+#> 1 =WEEKNUM(A1,22) <NA>       <NA>       13  value
+#> 2            =A1+ <NA>       <NA>        4 syntax
+#>                                      message
+#> 1 22 is not a value of argument 2 of WEEKNUM
+#> 2                  missing operand after '+'
 ```

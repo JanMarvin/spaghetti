@@ -96,3 +96,87 @@ test_that("check_formula respects locale separator", {
   # translated to SUMIFSSS or similar — unknown
   expect_true(nchar(result$fn) > 0)
 })
+
+test_that("full = FALSE returns what it returned before", {
+  result <- check_formula(c("=SUIM(A1", "=A1+"))
+  expect_named(result, c("formula", "fn", "suggestion"))
+  expect_equal(result$fn, "SUIM")
+})
+
+test_that("full check of clean formulas returns an empty frame", {
+  expect_message(
+    result <- check_formula(c(
+      "=SUM(A1:A10)", "SUM(A1:A10)", "=-A1+50%", "=A1<=B1", "=A1<>-1", "=SUM((A1,B1))",
+      "=A1:INDEX(B:B,2)", "=IF(A1,,)", "=PI()", "={1,2;3,4}", "=A1#*2", "=@A:A", "=A1 B1",
+      "=Table1['#Items]+Table1[[#This Row],[a,b]]", "=LAMBDA(x,x)(5)", "=[1]!Name+[1]Sheet1!A1",
+      "=Sheet1!#REF!", "=LET(t,LAMBDA(a,b,a),t(1,2))", "=BYROW(A1:B2,SUM)", "=A.:.B",
+      "=WEEKNUM(A1,B1)", "=WEEKNUM(A1,21)", "=DATEDIF(A1,B1,\"yd\")", "=SUM(_xlfn._TRO_ALL(A1:B5))"
+    ), full = TRUE),
+    "No problems found."
+  )
+  expect_named(result, c("formula", "fn", "suggestion", "position", "type", "message"))
+  expect_equal(nrow(result), 0L)
+})
+
+test_that("brackets, quotes and incomplete formulas are reported with position", {
+  result <- check_formula(c("=SUM(A1", "=SUM(A1))", "=\"abc", "='My Sheet!A1", "=A1+", "=*2", "=", "=()"),
+                          full = TRUE)
+  expect_equal(result$type, c("bracket", "bracket", "quote", "quote", "syntax", "syntax", "syntax", "bracket"))
+  expect_equal(result$position, c(2L, 9L, 2L, 2L, 4L, 2L, 1L, 2L))
+
+  result <- check_formula(c("SUM(A1", "=SUM(Table1[Col)", "={1,2", "=A1]", "=SUM(A1;A2)", "=A1,"), full = TRUE)
+  expect_equal(result$type, c("bracket", "bracket", "bracket", "bracket", "syntax", "syntax"))
+  expect_equal(result$position, c(1L, 12L, 2L, 4L, 8L, 4L))
+})
+
+test_that("the number of arguments is checked", {
+  result <- check_formula(c("=IF(A1)", "=PI(1)", "=SUM()", "=COUNTIFS(A1,1,B1)", "=_xlfn.XLOOKUP(A1,B:B)"),
+                          full = TRUE)
+  expect_equal(result$type, rep("arguments", 5L))
+  expect_equal(result$position, rep(2L, 5L))
+  expect_match(result$message[1], "IF takes 2 to 3 arguments, not 1")
+  expect_true(all(is.na(result$fn)))
+})
+
+test_that("constants outside of the documented values are reported", {
+  result <- check_formula(c(
+    "=WEEKNUM(A1,22)", "=AGGREGATE(20,1,A1)", "=DATEDIF(A1,B1,\"X\")", "=SUBTOTAL(12,A1:A3)",
+    "=SUBTOTAL(-9,A1)"
+  ), full = TRUE)
+  expect_equal(result$type, rep("value", 5L))
+  expect_equal(result$position, c(13L, 12L, 16L, 11L, 12L))
+})
+
+test_that("array constants, nesting and _xleta. are checked", {
+  result <- check_formula(c(
+    "={1,2;3}",
+    paste0("=", strrep("ABS(", 65), "1", strrep(")", 65)),
+    "=_xlfn.BYROW(A1:B2,SUM)"
+  ), full = TRUE)
+  expect_equal(result$type, c("array", "nesting", "eta"))
+  expect_equal(result$position, c(2L, 258L, 20L))
+  expect_message(check_formula(paste0("=", strrep("ABS(", 64), "1", strrep(")", 64)), full = TRUE))
+  expect_message(check_formula("=_xlfn.BYROW(A1:B2,_xleta.SUM)", full = TRUE))
+})
+
+test_that("references beyond the last cell are reported", {
+  result <- check_formula("=A1048577+$ZZZZ$9+XFE1+XFD1048576+ZZZZ9+Sales2024", full = TRUE)
+  expect_equal(result$type, rep("reference", 3L))
+  expect_equal(result$position, c(2L, 11L, 19L))
+  expect_equal(startsWith(result$message, "hint:"), c(TRUE, FALSE, TRUE))
+})
+
+test_that("full check reports unknown functions with suggestion", {
+  result <- check_formula("=IF(A1, SUIM(A1), 0)", full = TRUE)
+  expect_equal(result$fn, "SUIM")
+  expect_equal(result$type, "function")
+  expect_equal(result$position, 9L)
+  expect_match(result$suggestion, "SUM")
+})
+
+test_that("full check of localized formulas", {
+  skip_if_not(has_terminology(), "needs terminology cache")
+  expect_message(check_formula(c("=SUMME(1,5;A1)", "=SUMMEWENNS(C2:C10; A2:A10; \"x\")"), locale = "de", full = TRUE))
+  result <- check_formula("=WENN(A1)", locale = "de", full = TRUE)
+  expect_equal(result$type, "arguments")
+})
