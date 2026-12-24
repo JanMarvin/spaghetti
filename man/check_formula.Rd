@@ -47,6 +47,10 @@ argument separator is \verb{,}.
 number of arguments are not checked.
 \item \code{"value"}: a constant outside of the documented values of an argument.
 Only constants written in the formula are checked.
+\item \code{"format"}: a format code in \code{TEXT} that gives an error in every language:
+an unclosed text or bracket, more than four sections, a missing character
+at the end, or \code{@}, \code{/}, digits and conditions where they are not allowed.
+Letters of dates and times depend on the language and are not checked.
 \item \code{"array"}: rows of an array constant differ in length (only for formulas
 with \verb{,} as argument separator).
 \item \code{"nesting"}: more than 64 levels of nested functions.

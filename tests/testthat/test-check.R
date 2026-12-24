@@ -193,3 +193,17 @@ test_that("full check reports text constants that are too long", {
   expect_message(check_formula("=_xlfn._LONGTEXT(\"a\",\"b\")", full = TRUE))
   expect_equal(check_formula("=_xlfn.LONGTEXT(\"a\")", full = TRUE)$type, "arguments")
 })
+
+test_that("full check reports format codes that no language knows", {
+  text <- function(code) paste0("=TEXT(A1,\"", gsub("\"", "\"\"", code, fixed = TRUE), "\")")
+  bad <- c("\"x", "0\"", "0\\", "0_", "0*", "[Red", "[]0", "[>1][<5]0", "0;0;[=0]0", "0;0;0;0;0", "@;0", "0;@;0", "0;0;0;0", "0@", "0/0/0",
+           "[$-409", ";;;;", strrep("0", 256L))
+  result <- check_formula(vapply(bad, text, ""), full = TRUE)
+  expect_equal(result$formula, unname(vapply(bad, text, "")))
+  expect_equal(unique(result$type), "format")
+  expect_equal(unique(result$position), 10L)
+  good <- c("", "0.00", "#,##0.00;[Red]-#,##0.00", "0;0;0;@", "\"a\";\"b\";\"c\";\"d\"", "yyyy-mm-dd", "JJJJ-MM-TT", "dd/mm/yyyy", "[h]:mm:ss",
+            "# ?/?", "0.0E+00", "@@", "[>1]\"a\";[<0]\"b\";\"c\"", "_-* #,##0_-", "\"@;[\"0", "h:mm AM/PM", "[$-409]d", ";;;")
+  expect_message(check_formula(vapply(good, text, ""), full = TRUE))
+  expect_message(check_formula("=TEXT(A1,B1&\"[\")", full = TRUE))
+})

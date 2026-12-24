@@ -21,6 +21,10 @@
 #'   number of arguments are not checked.
 #' * `"value"`: a constant outside of the documented values of an argument.
 #'   Only constants written in the formula are checked.
+#' * `"format"`: a format code in `TEXT` that gives an error in every language:
+#'   an unclosed text or bracket, more than four sections, a missing character
+#'   at the end, or `@`, `/`, digits and conditions where they are not allowed.
+#'   Letters of dates and times depend on the language and are not checked.
 #' * `"array"`: rows of an array constant differ in length (only for formulas
 #'   with `,` as argument separator).
 #' * `"nesting"`: more than 64 levels of nested functions.
@@ -455,6 +459,72 @@ check_formula <- function(formula, locale = NULL, full = FALSE) {
               arg_found <- c(arg_found, list(add(arg[[1L]]$pos, "value", paste0(
                 text, " is not a value of argument ", rule[[2L]], " of ", fn
               ))))
+            }
+          }
+
+          # the format code of TEXT
+          if (fn == "TEXT" && count == 2L && length(args[[2L]]) == 1L && args[[2L]][[1L]]$type == TOKEN_TYPES$STRING) {
+            code <- args[[2L]][[1L]]$val
+            code <- gsub("\"\"", "\"", substr(code, 2L, nchar(code) - 1L), fixed = TRUE)
+            chars <- strsplit(code, "", fixed = TRUE)[[1L]]
+            size <- length(chars)
+            section <- 1L
+            # sections with @, digits and conditions, and the number of slashes and letters of each
+            with_at <- with_digit <- with_cond <- integer(0)
+            slashes <- letters_in <- integer(size + 1L)
+            wrong <- if (size > 255L) "it has more than 255 characters" else ""
+            at <- 1L
+            while (at <= size && !nzchar(wrong)) {
+              ch <- chars[at]
+              if (ch == "\"") {
+                close <- at + 1L
+                while (close <= size && chars[close] != "\"") close <- close + 1L
+                if (close > size) wrong <- "a quote is missing"
+                at <- close
+              } else if (ch %in% c("\\", "_", "*")) {
+                if (at == size) wrong <- paste0("a character is missing after ", ch)
+                at <- at + 1L
+              } else if (ch == "[") {
+                close <- at + 1L
+                while (close <= size && chars[close] != "]") close <- close + 1L
+                if (close > size) {
+                  wrong <- "']' is missing"
+                } else if (close == at + 1L) {
+                  wrong <- "empty brackets"
+                } else if (chars[at + 1L] %in% c("<", ">", "=")) {
+                  if (section %in% with_cond) wrong <- "a section has two conditions"
+                  if (section > 2L) wrong <- "only the first two sections can have a condition"
+                  with_cond <- c(with_cond, section)
+                }
+                at <- close
+              } else if (ch == ";") {
+                section <- section + 1L
+              } else if (ch == "@") {
+                with_at <- c(with_at, section)
+              } else if (ch %in% c("0", "#", "?")) {
+                with_digit <- c(with_digit, section)
+              } else if (ch == "/") {
+                slashes[section] <- slashes[section] + 1L
+              } else if (grepl("[[:alpha:]]", ch)) {
+                letters_in[section] <- letters_in[section] + 1L
+              }
+              at <- at + 1L
+            }
+            if (!nzchar(wrong)) {
+              if (section > 4L) {
+                wrong <- "it has more than 4 sections"
+              } else if (any(with_at < section)) {
+                wrong <- "@ is only allowed in the last section"
+              } else if (4L %in% with_digit) {
+                wrong <- "the fourth section is for text and has no digits"
+              } else if (any(with_at %in% with_digit)) {
+                wrong <- "@ and digits do not go together"
+              } else if (any(slashes > 1L & letters_in == 0L)) {
+                wrong <- "a fraction has one slash"
+              }
+            }
+            if (nzchar(wrong)) {
+              arg_found <- c(arg_found, list(add(args[[2L]][[1L]]$pos, "format", paste0("not a valid format code: ", wrong))))
             }
           }
 
