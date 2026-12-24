@@ -51,6 +51,9 @@ The full check reports these types:
 
 - `"quote"`: unclosed text or quoted sheet name.
 
+- `"text"`: a text constant with more than 4095 characters, or 255 in a
+  formula in storage format, where `_LONGTEXT` holds the pieces of it.
+
 - `"syntax"`: empty formula, operator without operand, or `;` where the
   argument separator is `,`.
 

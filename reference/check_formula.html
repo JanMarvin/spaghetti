@@ -91,6 +91,8 @@ Returns an empty data frame (invisibly) if no issues are found.</p>
 <p>The full check reports these types:</p><ul><li><p><code>"function"</code>: unknown function name.</p></li>
 <li><p><code>"bracket"</code>: missing or extra <code>(</code>, <code>[</code> or <code>{</code>, or empty brackets.</p></li>
 <li><p><code>"quote"</code>: unclosed text or quoted sheet name.</p></li>
+<li><p><code>"text"</code>: a text constant with more than 4095 characters, or 255 in a
+formula in storage format, where <code>_LONGTEXT</code> holds the pieces of it.</p></li>
 <li><p><code>"syntax"</code>: empty formula, operator without operand, or <code>;</code> where the
 argument separator is <code>,</code>.</p></li>
 <li><p><code>"arguments"</code>: wrong number of arguments. Functions without a documented
