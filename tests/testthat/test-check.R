@@ -180,3 +180,16 @@ test_that("full check of localized formulas", {
   result <- check_formula("=WENN(A1)", locale = "de", full = TRUE)
   expect_equal(result$type, "arguments")
 })
+
+test_that("full check reports text constants that are too long", {
+  text <- function(n) paste0("\"", strrep("x", n), "\"")
+  expect_message(check_formula(paste0("=LEN(", text(4095L), ")"), full = TRUE))
+  result <- check_formula(paste0("=LEN(", text(4096L), ")"), full = TRUE)
+  expect_equal(result$type, "text")
+  expect_equal(result$position, 6L)
+  result <- check_formula(paste0("=_xlfn.CONCAT(", text(255L), ",", text(256L), ")"), full = TRUE)
+  expect_equal(result$message, "text with 256 characters, the limit is 255")
+  expect_message(check_formula(paste0("=\"", strrep("\"\"", 4095L), "\""), full = TRUE))
+  expect_message(check_formula("=_xlfn._LONGTEXT(\"a\",\"b\")", full = TRUE))
+  expect_equal(check_formula("=_xlfn.LONGTEXT(\"a\")", full = TRUE)$type, "arguments")
+})

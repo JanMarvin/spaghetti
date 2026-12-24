@@ -13,6 +13,8 @@
 #' * `"function"`: unknown function name.
 #' * `"bracket"`: missing or extra `(`, `[` or `{`, or empty brackets.
 #' * `"quote"`: unclosed text or quoted sheet name.
+#' * `"text"`: a text constant with more than 4095 characters, or 255 in a
+#'   formula in storage format, where `_LONGTEXT` holds the pieces of it.
 #' * `"syntax"`: empty formula, operator without operand, or `;` where the
 #'   argument separator is `,`.
 #' * `"arguments"`: wrong number of arguments. Functions without a documented
@@ -199,6 +201,11 @@ check_formula <- function(formula, locale = NULL, full = FALSE) {
       if (quotes %% 2L == 1L) {
         found <- c(found, list(add(pos, "quote", if (first == "'") "unclosed quoted sheet name" else "unclosed text")))
         broken <- TRUE
+      } else if (type == TOKEN_TYPES$STRING) {
+        # a doubled quote is one character; a file holds 255 of them, more are stored with _LONGTEXT
+        size <- nchar(val) - 2L - (quotes - 2L) / 2L
+        limit <- if (storage) 255L else 4095L
+        if (size > limit) found <- c(found, list(add(pos, "text", paste0("text with ", size, " characters, the limit is ", limit))))
       }
     }
 
@@ -343,7 +350,7 @@ check_formula <- function(formula, locale = NULL, full = FALSE) {
       # names of LET and LAMBDA and the trim reference functions of the storage
       # format are not in the registry, but they are fine
       local_name <- startsWith(val, "_xlpm.") || fn %in% bound
-      if (!fn %in% .spaghetti_env$ALL_KNOWN && !local_name && !startsWith(fn, "_TRO_")) {
+      if (!fn %in% .spaghetti_env$ALL_KNOWN && !local_name && !startsWith(fn, "_TRO_") && fn != "_LONGTEXT") {
         suggestions <- .spell_suggest(fn)
         found <- c(found, list(add(
           pos, "function", paste0("unknown function ", fn), fn = fn,

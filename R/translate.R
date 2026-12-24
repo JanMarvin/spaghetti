@@ -168,8 +168,9 @@ from_xml <- function(formula, locale = NULL) {
   while (i <= n) {
     tok <- tokens[[i]]
 
-    # ── String literals pass through unchanged ──────────────────────────
+    # ── String literals pass through, long ones in pieces ───────────────
     if (tok$type == TOKEN_TYPES$STRING) {
+      tok$val <- .split_long_text(tok$val)
       push(tok)
       i <- i + 1L
       next
@@ -423,6 +424,24 @@ from_xml <- function(formula, locale = NULL) {
 }
 
 
+# A text constant can have 255 characters in a file, a longer one is stored as
+# _LONGTEXT() of its pieces. A doubled quote is one character of the text and
+# stays in one piece. More than 4095 characters are not allowed, such a text is
+# returned as it is and reported by check_formula().
+#' @keywords internal
+.split_long_text <- function(val) {
+  if (nchar(val) <= 257L || !endsWith(val, "\"")) return(val)
+  chars <- strsplit(substr(val, 2L, nchar(val) - 1L), "", fixed = TRUE)[[1L]]
+  quote <- chars == "\""
+  second <- quote & cumsum(quote) %% 2L == 0L
+  place <- cumsum(!second)
+  size <- max(place)
+  if (size <= 255L || size > 4095L) return(val)
+  pieces <- vapply(split(chars, (place - 1L) %/% 255L), paste, character(1), collapse = "")
+  paste0("_xlfn._LONGTEXT(", paste0("\"", pieces, "\"", collapse = ","), ")")
+}
+
+
 # ── Internal transformation: OOXML → user-facing ────────────────────────────
 
 #' @keywords internal
@@ -491,6 +510,26 @@ from_xml <- function(formula, locale = NULL) {
     if (tok$type == TOKEN_TYPES$FUNC) {
       fn_clean <- .strip_prefix(tok$val)
       fn_up    <- toupper(fn_clean)
+
+      if (fn_up %in% c("_LONGTEXT", "LONGTEXT")) {
+        # _xlfn._LONGTEXT("a","b") is the text constant "ab"; [MS-XLSX] 2.2.2
+        # has it without the underscore
+        j     <- i + 1L
+        parts <- character(0)
+        while (j <= n && tokens[[j]]$val != ")") {
+          if (tokens[[j]]$type == TOKEN_TYPES$STRING) {
+            parts <- c(parts, substr(tokens[[j]]$val, 2L, nchar(tokens[[j]]$val) - 1L))
+          } else if (!grepl("^[(,[:space:]]*$", tokens[[j]]$val)) {
+            break
+          }
+          j <- j + 1L
+        }
+        if (j <= n && tokens[[j]]$val == ")" && length(parts) > 1L) {
+          push(list(type = TOKEN_TYPES$STRING, val = paste0("\"", paste(parts, collapse = ""), "\"")))
+          i <- j + 1L
+          next
+        }
+      }
 
       if (fn_up == "ANCHORARRAY" || fn_up == "SINGLE") {
         # Find the inner token range between matching parens.

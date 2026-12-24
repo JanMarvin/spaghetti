@@ -39,6 +39,8 @@ The full check reports these types:
 \item \code{"function"}: unknown function name.
 \item \code{"bracket"}: missing or extra \code{(}, \code{[} or \verb{\{}, or empty brackets.
 \item \code{"quote"}: unclosed text or quoted sheet name.
+\item \code{"text"}: a text constant with more than 4095 characters, or 255 in a
+formula in storage format, where \verb{_LONGTEXT} holds the pieces of it.
 \item \code{"syntax"}: empty formula, operator without operand, or \verb{;} where the
 argument separator is \verb{,}.
 \item \code{"arguments"}: wrong number of arguments. Functions without a documented

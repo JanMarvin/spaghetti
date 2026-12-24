@@ -611,3 +611,33 @@ test_that("calls of defined names and user-defined functions are stored bare", {
   expect_equal(suppressWarnings(to_xml("=BYROW(A1:A3,LAMBDA(r,MySum(r)))")),
                "=_xlfn.BYROW(A1:A3,_xlfn.LAMBDA(_xlpm.r,MySum(_xlpm.r)))")
 })
+
+test_that("text constants with more than 255 characters are stored in pieces", {
+  x <- strrep("x", 255L)
+  expect_equal(to_xml(paste0("=LEN(\"", x, "\")")), paste0("=LEN(\"", x, "\")"))
+  long <- paste0("=IF(A1=\"", x, "y\",\"b\",@A1)")
+  stored <- paste0("=IF(A1=_xlfn._LONGTEXT(\"", x, "\",\"y\"),\"b\",_xlfn.SINGLE(A1))")
+  expect_equal(to_xml(long), stored)
+  expect_equal(from_xml(stored), long)
+
+  expect_equal(from_xml("=_xlfn.LONGTEXT(\"a\",\"b\")&\"c\""), "=\"ab\"&\"c\"")
+
+  # a doubled quote counts once and stays in one piece
+  quotes <- paste0("=\"", strrep("\"\"", 300L), "\"")
+  stored <- to_xml(quotes)
+  expect_equal(stored, paste0("=_xlfn._LONGTEXT(\"", strrep("\"\"", 255L), "\",\"", strrep("\"\"", 45L), "\")"))
+  expect_equal(from_xml(stored), quotes)
+  mixed <- paste0("=\"", strrep("a\"\"b", 1365L), "\"&\"z\"")
+  expect_equal(round_trip(mixed)$formula, mixed)
+
+  # too long, see check_formula()
+  much <- paste0("=\"", strrep("x", 4096L), "\"")
+  expect_equal(to_xml(much), much)
+})
+
+test_that("newer functions get the prefix", {
+  fns <- c("COPILOT", "LONGTEXT", "STOCKHISTORY", "TRANSLATE", "DETECTLANGUAGE", "IMPORTTEXT", "IMPORTCSV", "FLATTEN", "HAS", "HASANY", "HASALL", "ENTITY", "FORMATNUMBER")
+  expect_equal(function_prefix(fns), rep("xlfn", length(fns)))
+  expect_equal(to_xml("=TRANSLATE(A1,\"en\",\"de\")"), "=_xlfn.TRANSLATE(A1,\"en\",\"de\")")
+  expect_equal(from_xml("=_xlfn.STOCKHISTORY(\"MSFT\",46023)"), "=STOCKHISTORY(\"MSFT\",46023)")
+})
