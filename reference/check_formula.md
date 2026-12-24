@@ -63,6 +63,12 @@ The full check reports these types:
 - `"value"`: a constant outside of the documented values of an argument.
   Only constants written in the formula are checked.
 
+- `"format"`: a format code in `TEXT` that gives an error in every
+  language: an unclosed text or bracket, more than four sections, a
+  missing character at the end, or `@`, `/`, digits and conditions where
+  they are not allowed. Letters of dates and times depend on the
+  language and are not checked.
+
 - `"array"`: rows of an array constant differ in length (only for
   formulas with `,` as argument separator).
 
