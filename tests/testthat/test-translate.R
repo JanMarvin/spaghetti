@@ -579,6 +579,17 @@ test_that("functions inside HSTACK in the GROUPBY function slot get _xleta.", {
   expect_equal(to_xml("=BYROW({1,2;3,4},SUM)"), "=_xlfn.BYROW({1,2;3,4},_xleta.SUM)")
 })
 
+test_that("@ takes whole columns, whole rows and spilled ranges", {
+  expect_equal(to_xml("=@A:A"), "=_xlfn.SINGLE(A:A)")
+  expect_equal(to_xml("=ROUND(@A:$B,2)"), "=ROUND(_xlfn.SINGLE(A:$B),2)")
+  expect_equal(to_xml("=@1:3"), "=_xlfn.SINGLE(1:3)")
+  expect_equal(to_xml("=@A$1:A$3"), "=_xlfn.SINGLE(A$1:A$3)")
+  expect_equal(to_xml("=SUM(A$1#)"), "=SUM(_xlfn.ANCHORARRAY(A$1))")
+  expect_equal(to_xml("=@B1#+1"), "=_xlfn.SINGLE(_xlfn.ANCHORARRAY(B1))+1")
+  expect_equal(from_xml("=_xlfn.SINGLE(A:A)"), "=@A:A")
+  expect_equal(from_xml("=_xlfn.SINGLE(_xlfn.ANCHORARRAY(B1))"), "=@B1#")
+})
+
 test_that("trim references are stored as _TRO_ functions", {
   expect_equal(to_xml("=A1:.A10"), "=_xlfn._TRO_TRAILING(A1:A10)")
   expect_equal(to_xml("=SUM(A1.:.B5)"), "=SUM(_xlfn._TRO_ALL(A1:B5))")
@@ -586,6 +597,13 @@ test_that("trim references are stored as _TRO_ functions", {
   expect_equal(to_xml("=A:.A"), "=_xlfn._TRO_TRAILING(A:A)")
   expect_equal(to_xml("=Sheet1!A1:.B3"), "=_xlfn._TRO_TRAILING(Sheet1!A1:B3)")
   expect_equal(to_xml("=IF(A1>1.5,2,3)"), "=IF(A1>1.5,2,3)")
+  # column E looks like the exponent of a number
+  expect_equal(to_xml("=SUM(A1:.E5)+1"), "=SUM(_xlfn._TRO_TRAILING(A1:E5))+1")
+  expect_equal(to_xml("=SUM(A1.:.E5)"), "=SUM(_xlfn._TRO_ALL(A1:E5))")
+  expect_equal(to_xml("=SUM(A1:.EF5)"), "=SUM(_xlfn._TRO_TRAILING(A1:EF5))")
+  expect_equal(to_xml("=SUM(A$1:.E$5)"), "=SUM(_xlfn._TRO_TRAILING(A$1:E$5))")
+  expect_equal(to_xml("=SUM(A1:.$E$5)"), "=SUM(_xlfn._TRO_TRAILING(A1:$E$5))")
+  expect_equal(to_xml("=SUM(A:.E)"), "=SUM(_xlfn._TRO_TRAILING(A:E))")
   expect_equal(from_xml("=_xlfn._TRO_TRAILING(A1:A10)"), "=A1:.A10")
   expect_equal(from_xml("=SUM(_xlfn._TRO_ALL(Sheet1!A1:B5))"), "=SUM(Sheet1!A1.:.B5)")
   expect_equal(from_xml("=_xlfn._TRO_LEADING(_xlfn.SEQUENCE(3))"), "=TRIMRANGE(SEQUENCE(3),1,1)")

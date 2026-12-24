@@ -190,10 +190,27 @@ from_xml <- function(formula, locale = NULL) {
         i <- k
         next
       }
+      # @A:A and @1:3 -> _xlfn.SINGLE(A:A), whole columns and rows are three
+      # tokens
+      if (!is.na(k) && k + 2L <= n && tokens[[k + 1L]]$val == ":") {
+        ends <- c(tokens[[k]]$val, tokens[[k + 2L]]$val)
+        if (all(grepl("^[$]?[A-Za-z]{1,3}$", ends)) || all(grepl("^[$]?[0-9]+$", ends))) {
+          push(list(type = TOKEN_TYPES$OTHER,
+                    val  = paste0("_xlfn.SINGLE(", ends[1L], ":", ends[2L], ")")))
+          i <- k + 3L
+          next
+        }
+      }
       # @ref -> _xlfn.SINGLE(ref). REF tokens already cover Sheet!A1,
       # 'My Sheet'!A1, A1:B10, $A$1, etc. as a single token.
       if (tgt_type == TOKEN_TYPES$REF) {
         ref_val <- tokens[[k]]$val
+        # @A1# -> _xlfn.SINGLE(_xlfn.ANCHORARRAY(A1))
+        hash <- skip_ws_forward(k + 1L)
+        if (!is.na(hash) && tokens[[hash]]$type == TOKEN_TYPES$ANCHOR) {
+          ref_val <- paste0("_xlfn.ANCHORARRAY(", ref_val, ")")
+          k <- hash
+        }
         push(list(type = TOKEN_TYPES$OTHER,
                   val  = paste0("_xlfn.SINGLE(", ref_val, ")")))
         i <- k + 1L
@@ -629,9 +646,18 @@ from_xml <- function(formula, locale = NULL) {
         trail_dot <- TRUE
         k <- k + 1L
         right <- tokens[[k]]$val
-      } else if (grepl("^\\.[0-9]+$", right)) {
-        trail_dot <- TRUE
-        right <- substring(right, 2L)
+      } else if (startsWith(right, ".")) {
+        # .5 and .E5 are read as numbers, .E$5 and .EF5 as a number and a rest
+        for (more in 0:3) {
+          if (k + more > n) break
+          joined <- substring(paste(vapply(tokens[k:(k + more)], function(t) t$val, ""), collapse = ""), 2L)
+          if (is_part(joined)) {
+            trail_dot <- TRUE
+            right <- joined
+            last <- k + more
+          }
+        }
+        if (trail_dot) k <- last
       }
       if ((lead_dot || trail_dot) && is_part(left) && is_part(right)) {
         kind <- if (lead_dot && trail_dot) "ALL" else if (lead_dot) "LEADING" else "TRAILING"

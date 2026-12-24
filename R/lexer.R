@@ -425,6 +425,19 @@ TOKEN_TYPES <- list(
         next
       }
 
+      # A reference with an absolute row only (A$1, A$1:B$2)
+      if (grepl("^[A-Za-z]{1,3}$", ident) && pos < n && chars[pos] == "$" &&
+            grepl("^[1-9]$", chars[pos + 1L])) {
+        end_pos <- pos
+        pos <- start_pos
+        ref <- consume_cell_or_range()
+        if (nzchar(ref)) {
+          emit(TOKEN_TYPES$REF, ref)
+          next
+        }
+        pos <- end_pos
+      }
+
       # Cell-shape bare identifier (A1, B10). Detect a following ':<ref>'
       # as a range. Bare letter sequences are kept as IDENT (ambiguous
       # with LAMBDA parameters / named ranges).
