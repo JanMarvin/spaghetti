@@ -99,3 +99,13 @@ test_that("xlex labels array literals as 'array'", {
   df <- xlex("=SUM({1,2;3,4})", print = FALSE)
   expect_true(any(df$label == "array"))
 })
+
+test_that("xlex returns the position of the tokens", {
+  formula <- "=SUM( A1 : B2 , 1.5 )&\"a \"\"b\""
+  df <- xlex(formula, print = FALSE, position = TRUE)
+  expect_named(df, c("depth", "val", "label", "start", "end"))
+  expect_equal(substring(formula, df$start, df$end)[df$val != "A1:B2"], df$val[df$val != "A1:B2"])
+  expect_equal(substring(formula, df$start, df$end)[df$val == "A1:B2"], "A1 : B2")
+  expect_message(df <- xlex("", position = TRUE), "empty")
+  expect_named(df, c("depth", "val", "label", "start", "end"), ignore.order = TRUE)
+})

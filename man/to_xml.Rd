@@ -4,16 +4,26 @@
 \alias{to_xml}
 \title{Convert a user-facing formula to OOXML storage format}
 \usage{
-to_xml(formula, locale = NULL, warn_unknown = TRUE)
+to_xml(formula, locale = NULL, warn_unknown = TRUE, dec = NULL)
 }
 \arguments{
 \item{formula}{Character scalar or vector. Formula(s), with or without \code{=}.}
 
 \item{locale}{Two-letter locale code (\code{"de"}, \code{"fr"}, …) or NULL.
 When set, localised function names are translated to English and the
-locale argument separator (\verb{;} for many European locales) is accepted.}
+locale argument separator (\verb{;} for many European locales) is accepted.
+Decimal commas, \code{TRUE} and \code{FALSE}, errors (de, es, fr, it, nl) and array
+constants such as \verb{\{1,5\\2;3\\4\}} are translated as well. A comma
+between arguments is accepted too if the formula has no \verb{;}: \verb{1,2} is a
+number unless another comma of the formula cannot be a decimal mark.}
 
 \item{warn_unknown}{Logical; warn for unknown function names (default TRUE).}
+
+\item{dec}{Decimal mark of the numbers in the formula, \code{"."} or \code{","}. NULL
+takes the one of the language. The decimal mark depends on the system, not
+on the language of the function names: use \code{dec = ","} for English
+formulas such as \verb{=SUM(1,5;2)}. With a decimal comma arguments are
+separated by \verb{;}.}
 }
 \value{
 Character scalar or vector: OOXML formula(s) starting with \code{=}.
@@ -27,6 +37,7 @@ to_xml("=LAMBDA(temp, (5/9) * (temp-32))(100)")
 to_xml("=FILTER(A1:A10, B1:B10 > 5)")
 to_xml("=SUM(A1#)")
 to_xml("=LET(tc,(B2-32)*5/9,rh,0.6,tc*ATAN(0.151977*(rh*100+8.313659)^0.5))")
+to_xml("=SUM(1,5;2)", dec = ",")
 \dontrun{to_xml("=SUMMEWENN(A1:A10;\"x\";B1:B10)", locale = "de")}
 to_xml(c("=SUM(A1:A10)", "=SEQUENCE(5)", "=FILTER(A1:A10, B1:B10 > 0)"))
 }

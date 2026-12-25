@@ -207,3 +207,26 @@ test_that("full check reports format codes that no language knows", {
   expect_message(check_formula(vapply(good, text, ""), full = TRUE))
   expect_message(check_formula("=TEXT(A1,B1&\"[\")", full = TRUE))
 })
+
+test_that("a number or text next to another operand misses an operator", {
+  message_of <- function(x) check_formula(x, full = TRUE)$message
+  expect_equal(message_of("=1 2"), "missing operator before '2'")
+  expect_equal(message_of("=\"a\" A1"), "missing operator before 'A1'")
+  expect_equal(message_of("=SUM(A1 5)"), "missing operator before '5'")
+  expect_equal(message_of("=Sheet 1!A1")[1L], "missing operator before '1'")
+  expect_length(message_of("=A1:B3 B1:C2"), 0L)
+  expect_length(message_of("=SUM( 1 , 2 ) + - 3 % & \"a\""), 0L)
+})
+
+test_that("the message can be turned off", {
+  expect_silent(got <- check_formula("=SUM(A1)", quiet = TRUE))
+  expect_equal(nrow(got), 0L)
+  expect_silent(check_formula("=SUM(A1)", full = TRUE, quiet = TRUE))
+})
+
+test_that("the minimum number of arguments of ACCRINT and ACCRINTM includes par", {
+  result <- check_formula(c("=ACCRINT(A1,A2,A3,A4,A5)", "=ACCRINTM(A1,A2,A3)", "=ECMA.CEILING(A1)"), full = TRUE)
+  expect_equal(result$message, c("ACCRINT takes 6 to 8 arguments, not 5", "ACCRINTM takes 4 to 5 arguments, not 3", "ECMA.CEILING takes 2 arguments, not 1"))
+  # an empty argument counts
+  expect_silent(check_formula(c("=ACCRINT(A1,A2,A3,A4,,1)", "=ACCRINTM(A1,A2,A3,)"), full = TRUE, quiet = TRUE))
+})

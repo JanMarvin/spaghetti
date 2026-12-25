@@ -38,6 +38,15 @@
 #' @param locale  Two-letter locale code (`"de"`, `"fr"`, …) or NULL.
 #'   When set, localised function names are translated to English and the
 #'   locale argument separator (`;` for many European locales) is accepted.
+#'   Decimal commas, `TRUE` and `FALSE`, errors (de, es, fr, it, nl) and array
+#'   constants such as `{1,5\2;3\4}` are translated as well. A comma
+#'   between arguments is accepted too if the formula has no `;`: `1,2` is a
+#'   number unless another comma of the formula cannot be a decimal mark.
+#' @param dec Decimal mark of the numbers in the formula, `"."` or `","`. NULL
+#'   takes the one of the language. The decimal mark depends on the system, not
+#'   on the language of the function names: use `dec = ","` for English
+#'   formulas such as `=SUM(1,5;2)`. With a decimal comma arguments are
+#'   separated by `;`.
 #' @param warn_unknown Logical; warn for unknown function names (default TRUE).
 #'
 #' @return Character scalar or vector: OOXML formula(s) starting with `=`.
@@ -48,19 +57,22 @@
 #' to_xml("=FILTER(A1:A10, B1:B10 > 5)")
 #' to_xml("=SUM(A1#)")
 #' to_xml("=LET(tc,(B2-32)*5/9,rh,0.6,tc*ATAN(0.151977*(rh*100+8.313659)^0.5))")
+#' to_xml("=SUM(1,5;2)", dec = ",")
 #' \dontrun{to_xml("=SUMMEWENN(A1:A10;\"x\";B1:B10)", locale = "de")}
 #' to_xml(c("=SUM(A1:A10)", "=SEQUENCE(5)", "=FILTER(A1:A10, B1:B10 > 0)"))
-to_xml <- function(formula, locale = NULL, warn_unknown = TRUE) {
-  stopifnot(is.character(formula))
+to_xml <- function(formula, locale = NULL, warn_unknown = TRUE, dec = NULL) {
+  stopifnot(is.character(formula), is.null(dec) || dec %in% c(".", ","))
 
-  local_sep <- .get_sep(locale)
+  local_sep <- .get_sep(locale, dec)
 
   vapply(formula, function(f) {
     if (is.na(f) || !nzchar(f)) return(f)
 
-    tokens <- .merge_trim_refs(.tokenise(f, sep = local_sep))
+    tokens <- .tokenise(f, sep = local_sep)
+    if (!is.null(locale) || local_sep == ";") tokens <- .constants_to_xml(tokens, locale, local_sep)
+    tokens <- .merge_trim_refs(tokens)
     out    <- .transform_to_xml(tokens, locale = locale,
-                                warn_unknown = warn_unknown)
+                                warn_unknown = warn_unknown, local_sep = local_sep)
     # OOXML always stores "," regardless of locale
     .detokenise(out, prefix_eq = TRUE)
   }, character(1), USE.NAMES = FALSE)
@@ -71,7 +83,12 @@ to_xml <- function(formula, locale = NULL, warn_unknown = TRUE) {
 #'
 #' @param formula Character scalar or vector. OOXML formula(s), with or without `=`.
 #' @param locale  Two-letter locale code or NULL. When set, function names are
-#'   translated to the target locale and the locale separator is used in output.
+#'   translated to the target locale and the locale separator and decimal mark
+#'   are used in output. With a decimal comma the columns of an array constant
+#'   are separated by a backslash, in de and fr by a dot.
+#' @param dec Decimal mark in the output, `"."` or `","`. NULL takes the one of
+#'   the language. `dec = ","` gives English formulas with a decimal comma and
+#'   `;` between arguments.
 #'
 #' @return Character scalar or vector: user-facing formula(s) starting with `=`.
 #' @export
@@ -80,18 +97,20 @@ to_xml <- function(formula, locale = NULL, warn_unknown = TRUE) {
 #' from_xml("=_xlfn.LAMBDA(_xlpm.temp, (5/9) * (_xlpm.temp-32))(100)")
 #' from_xml("=_xlfn._xlws.FILTER(A1:A10,B1:B10>5)")
 #' from_xml("=SUM(_xlfn.ANCHORARRAY(A1))")
+#' from_xml("=SUM(1.5,2)", dec = ",")
 #' \dontrun{from_xml("=_xlfn.SEQUENCE(10)", locale = "de")}
 #' from_xml(c("=_xlfn.SEQUENCE(5)", "=SUM(_xlfn.ANCHORARRAY(A1))"))
-from_xml <- function(formula, locale = NULL) {
-  stopifnot(is.character(formula))
+from_xml <- function(formula, locale = NULL, dec = NULL) {
+  stopifnot(is.character(formula), is.null(dec) || dec %in% c(".", ","))
 
-  local_sep <- .get_sep(locale)
+  local_sep <- .get_sep(locale, dec)
 
   vapply(formula, function(f) {
     if (is.na(f) || !nzchar(f)) return(f)
 
     # OOXML storage is always comma-separated
     tokens <- .tokenise(f, sep = ",")
+    if (!is.null(locale) || local_sep == ";") tokens <- .constants_from_xml(tokens, locale, local_sep)
     out    <- .transform_from_xml(tokens, locale = locale,
                                   local_sep = local_sep)
     .detokenise(out, prefix_eq = TRUE)
@@ -99,15 +118,124 @@ from_xml <- function(formula, locale = NULL) {
 }
 
 
+# ── Constants of a language ─────────────────────────────────────────────────
+
+# Decimal marks, TRUE and FALSE, errors and the columns of an array constant
+# are stored in the English form.
+.constants_to_xml <- function(tokens, locale, local_sep) {
+  errors <- if (!is.null(locale)) .spaghetti_env$ERRORS[[tolower(substring(locale, 1L, 2L))]]
+  for (k in seq_along(tokens)) {
+    val <- tokens[[k]]$val
+    if (tokens[[k]]$type == TOKEN_TYPES$IDENT) {
+      # looked up only if the terminology is there, a name does not need it
+      if (has_terminology()) {
+        en <- toupper(.locale_to_english(val, locale))
+        if (en %in% c("TRUE", "FALSE")) tokens[[k]]$val <- en
+      }
+    } else if (tokens[[k]]$type == TOKEN_TYPES$OTHER) {
+      if (startsWith(val, "#")) {
+        hit <- match(val, errors)
+        if (!is.na(hit)) tokens[[k]]$val <- names(errors)[hit]
+      } else if (local_sep == ";" && grepl("^[0-9]*,[0-9]", val)) {
+        val <- sub(",", ".", val, fixed = TRUE)
+        tokens[[k]]$val <- if (startsWith(val, ".")) paste0("0", val) else val
+      } else if (startsWith(val, "{")) {
+        tokens[[k]]$val <- .array_to_xml(val, locale, local_sep)
+      }
+    }
+  }
+  tokens
+}
+
+.constants_from_xml <- function(tokens, locale, local_sep) {
+  errors <- if (!is.null(locale)) .spaghetti_env$ERRORS[[tolower(substring(locale, 1L, 2L))]]
+  for (k in seq_along(tokens)) {
+    val <- tokens[[k]]$val
+    if (tokens[[k]]$type == TOKEN_TYPES$IDENT && toupper(val) %in% c("TRUE", "FALSE")) {
+      if (has_terminology()) tokens[[k]]$val <- .english_to_locale(val, locale)
+    } else if (tokens[[k]]$type == TOKEN_TYPES$OTHER) {
+      if (val %in% names(errors)) {
+        tokens[[k]]$val <- errors[[val]]
+      } else if (startsWith(val, "{")) {
+        tokens[[k]]$val <- .array_from_xml(val, locale, local_sep)
+      } else if (local_sep == ";" && grepl("^[0-9]*[.][0-9]", val)) {
+        val <- sub(".", ",", val, fixed = TRUE)
+        tokens[[k]]$val <- if (startsWith(val, ",")) paste0("0", val) else val
+      }
+    }
+  }
+  tokens
+}
+
+# Split an array constant in its values and the characters between them. What
+# is inside of a text does not separate.
+.split_array <- function(val, seps) {
+  chars  <- strsplit(substr(val, 2L, nchar(val) - 1L), "", fixed = TRUE)[[1L]]
+  at     <- which(chars %in% seps & cumsum(chars == "\"") %% 2L == 0L)
+  from   <- c(1L, at + 1L)
+  to     <- c(at - 1L, length(chars))
+  values <- character(length(from))
+  for (k in seq_along(from)) if (from[k] <= to[k]) values[k] <- paste(chars[from[k]:to[k]], collapse = "")
+  list(values = values, seps = chars[at])
+}
+
+# {1,5\2;3\4} is stored as {1.5,2;3,4}. The columns are separated by a
+# backslash or a dot, see ARRAY_DOT_LOCALES. An array that is written with the
+# separators of the storage format is accepted as well: one with a comma that
+# is not a decimal mark, or with rows of different length otherwise.
+.array_to_xml <- function(val, locale, local_sep) {
+  if (!endsWith(val, "}")) return(val)
+  parts <- .split_array(val, c(",", ";"))
+  if (local_sep == ";") {
+    dot    <- !is.null(locale) && tolower(substring(locale, 1L, 2L)) %in% .spaghetti_env$ARRAY_DOT_LOCALES
+    local  <- .split_array(val, c(";", "\\", if (dot) "."))
+    values <- trimws(local$values)
+    row    <- cumsum(c(0L, local$seps == ";"))
+    number <- "^[+-]?([0-9]+(,[0-9]*)?|,[0-9]+)([eE][+-]?[0-9]+)?$"
+    fine   <- grepl(number, values) | startsWith(values, "\"") | !grepl("[.,]", values)
+    if (all(fine) && length(unique(table(row))) == 1L) {
+      parts     <- local
+      is_number <- grepl(number, values)
+      parts$values[is_number] <- sub("^([+-]?)[.]", "\\10.", sub(",", ".", parts$values[is_number], fixed = TRUE))
+      parts$seps[parts$seps != ";"] <- ","
+    }
+  }
+  constants <- lapply(trimws(parts$values), function(v) {
+    list(type = if (!grepl("^[-+0-9.,\"#]", v)) TOKEN_TYPES$IDENT else TOKEN_TYPES$OTHER, val = v)
+  })
+  same <- vapply(constants, `[[`, "", "val")
+  new  <- vapply(.constants_to_xml(constants, locale, ","), `[[`, "", "val")
+  parts$values[new != same] <- new[new != same]
+  paste0("{", paste0(parts$values, c(parts$seps, ""), collapse = ""), "}")
+}
+
+.array_from_xml <- function(val, locale, local_sep) {
+  if (!endsWith(val, "}")) return(val)
+  parts <- .split_array(val, c(",", ";"))
+  constants <- lapply(trimws(parts$values), function(v) {
+    list(type = if (!grepl("^[-+0-9.,\"#]", v)) TOKEN_TYPES$IDENT else TOKEN_TYPES$OTHER, val = sub("^[+-]", "", v))
+  })
+  same <- vapply(constants, `[[`, "", "val")
+  new  <- vapply(.constants_from_xml(constants, locale, local_sep), `[[`, "", "val")
+  sign <- ifelse(grepl("^\\s*-", parts$values), "-", "")
+  parts$values[new != same] <- paste0(sign, new)[new != same]
+  if (local_sep == ";") {
+    dot <- !is.null(locale) && tolower(substring(locale, 1L, 2L)) %in% .spaghetti_env$ARRAY_DOT_LOCALES
+    parts$seps[parts$seps == ","] <- if (dot) "." else "\\"
+  }
+  paste0("{", paste0(parts$values, c(parts$seps, ""), collapse = ""), "}")
+}
+
+
 # ── Internal transformation: user-facing → OOXML ────────────────────────────
 
 #' @keywords internal
-.transform_to_xml <- function(tokens, locale, warn_unknown) {
+.transform_to_xml <- function(tokens, locale, warn_unknown, local_sep = .get_sep(locale)) {
   n   <- length(tokens)
   out <- vector("list", n)
   out_n <- 0L
   i   <- 1L
-  seps <- unique(c(",", .get_sep(locale)))
+  seps <- unique(c(",", local_sep))
 
   push <- function(tok) {
     out_n <<- out_n + 1L
@@ -203,8 +331,13 @@ from_xml <- function(formula, locale = NULL) {
       }
       # @ref -> _xlfn.SINGLE(ref). REF tokens already cover Sheet!A1,
       # 'My Sheet'!A1, A1:B10, $A$1, etc. as a single token.
-      if (tgt_type == TOKEN_TYPES$REF) {
+      # The same for a name; one of LAMBDA or LET has its prefix.
+      if (tgt_type %in% c(TOKEN_TYPES$REF, TOKEN_TYPES$IDENT)) {
         ref_val <- tokens[[k]]$val
+        if (tgt_type == TOKEN_TYPES$IDENT) {
+          ref_val <- .strip_prefix(ref_val)
+          if (bound_name(ref_val)) ref_val <- paste0("_xlpm.", ref_val)
+        }
         # @A1# -> _xlfn.SINGLE(_xlfn.ANCHORARRAY(A1))
         hash <- skip_ws_forward(k + 1L)
         if (!is.na(hash) && tokens[[hash]]$type == TOKEN_TYPES$ANCHOR) {
@@ -216,11 +349,18 @@ from_xml <- function(formula, locale = NULL) {
         i <- k + 1L
         next
       }
-      # @ident -> treat as ref-like (named range etc.)
-      if (tgt_type == TOKEN_TYPES$IDENT) {
-        ref_val <- tokens[[k]]$val
+      # @(...) -> _xlfn.SINGLE(...), the brackets are those of the call
+      if (!is.na(k) && tokens[[k]]$val == "(") {
+        push(list(type = TOKEN_TYPES$OTHER, val = "_xlfn.SINGLE"))
+        i <- k
+        next
+      }
+      # @5, @"a" and @#REF! -> _xlfn.SINGLE(5) and so on
+      if (tgt_type == TOKEN_TYPES$STRING ||
+            (!is.na(k) && grepl("^#[A-Z]", tokens[[k]]$val)) ||
+            (!is.na(k) && grepl("^([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?$", tokens[[k]]$val))) {
         push(list(type = TOKEN_TYPES$OTHER,
-                  val  = paste0("_xlfn.SINGLE(", ref_val, ")")))
+                  val  = paste0("_xlfn.SINGLE(", .split_long_text(tokens[[k]]$val), ")")))
         i <- k + 1L
         next
       }
@@ -247,6 +387,13 @@ from_xml <- function(formula, locale = NULL) {
       # LAMBDA) or a user-defined function: such calls are stored bare and
       # keep the spelling of the formula.
       known <- fn_en %in% .spaghetti_env$ALL_KNOWN
+      # the trim references of a formula that is in storage format already
+      if (fn_en %in% c("_TRO_ALL", "_TRO_LEADING", "_TRO_TRAILING")) {
+        push(list(type = TOKEN_TYPES$FUNC, val = paste0("_xlfn.", fn_en)))
+        pending_fn <- fn_en
+        i <- i + 1L
+        next
+      }
       if (warn_unknown && !known) {
         .warn_unknown_fn(fn_en)
       }
@@ -344,7 +491,7 @@ from_xml <- function(formula, locale = NULL) {
       ref_idx <- skip_ws_backward_out()
       if (!is.na(ref_idx)) {
         last <- out[[ref_idx]]
-        if (last$type == TOKEN_TYPES$REF) {
+        if (last$type %in% c(TOKEN_TYPES$REF, TOKEN_TYPES$IDENT) || endsWith(last$val, "#REF!")) {
           # Drop any whitespace tokens that sat between the REF and #.
           if (ref_idx < out_n) {
             # Keep only out[1..ref_idx]; the slot will be overwritten.
@@ -572,10 +719,24 @@ from_xml <- function(formula, locale = NULL) {
           }
           inner_val <- paste(vapply(inner_toks, `[[`, character(1), "val"),
                              collapse = "")
-          new_val <- if (fn_up == "ANCHORARRAY")
+          # @ belongs to the operand behind it: a calculation keeps its
+          # brackets, a single token, a call and a range of columns or rows
+          # need none
+          inner <- if (inner_start <= inner_end) tokens[inner_start:inner_end] else list()
+          inner <- Filter(function(tk) !grepl("^\\s*$", tk$val, perl = TRUE), inner)
+          size <- length(inner)
+          plain <- size <= 1L || (size == 3L && inner[[2L]]$val == ":")
+          if (!plain && inner[[1L]]$type == TOKEN_TYPES$FUNC) {
+            level <- cumsum(vapply(inner, function(tk) (tk$val == "(") - (tk$val == ")"), 1L))
+            plain <- which(level == 0L & seq_len(size) > 1L)[1L] == size
+          }
+          new_val <- if (fn_up == "ANCHORARRAY") {
             paste0(inner_val, "#")
-          else
+          } else if (isTRUE(plain)) {
             paste0("@", inner_val)
+          } else {
+            paste0("@(", inner_val, ")")
+          }
           push(list(type = TOKEN_TYPES$OTHER, val = new_val))
           i <- j + 1L
           next
@@ -704,9 +865,11 @@ from_xml <- function(formula, locale = NULL) {
 #' list lives in `.spaghetti_env$SEMICOLON_LOCALES` (see R/aaa.R).
 #'
 #' @param locale Locale code or NULL.
+#' @param dec Decimal mark or NULL for the one of the locale.
 #' @return ";" or ","
 #' @keywords internal
-.get_sep <- function(locale) {
+.get_sep <- function(locale, dec = NULL) {
+  if (!is.null(dec)) return(if (dec == ",") ";" else ",")
   if (is.null(locale)) return(",")
   lang <- tolower(substring(locale, 1, 2))
   if (lang %in% .spaghetti_env$SEMICOLON_LOCALES) ";" else ","

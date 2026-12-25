@@ -4,7 +4,7 @@
 \alias{xlex}
 \title{Tokenise and display a formula as an ASCII tree}
 \usage{
-xlex(formula, locale = NULL, print = TRUE)
+xlex(formula, locale = NULL, print = TRUE, position = FALSE, dec = NULL)
 }
 \arguments{
 \item{formula}{Character scalar. Formula with or without leading \code{=}.}
@@ -15,6 +15,14 @@ localised function names in the display label.}
 
 \item{print}{Logical. Print the tree to the console (default TRUE).
 Set FALSE to get the data frame silently.}
+
+\item{position}{Logical. If \code{TRUE}, the data frame has the columns \code{start}
+and \code{end}, the position of each token in \code{formula} in
+characters.}
+
+\item{dec}{Decimal mark of the numbers in the formula, \code{"."} or \code{","}.
+NULL takes the one of the language. With a decimal comma
+arguments are separated by \verb{;}.}
 }
 \value{
 A data frame with columns \code{depth}, \code{val}, \code{label}, invisibly.
@@ -35,6 +43,7 @@ xlex("=SUM(A1:A10)")
 xlex("=IF(A1>0, VLOOKUP(A1, B:C, 2, 0), NA())")
 xlex("=LAMBDA(x, x * 2)(5)")
 xlex("=SUMMEWENNS(C2:C10; A2:A10; \"Berlin\")", locale = "de")
+xlex("=SUM(A1:A10) * 2", print = FALSE, position = TRUE)
 # Inspect OOXML form
 xlex(to_xml("=FILTER(A1:A10, B1:B10 > 0)"))
 }

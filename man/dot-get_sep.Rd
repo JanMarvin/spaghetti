@@ -4,10 +4,12 @@
 \alias{.get_sep}
 \title{Return the formula argument separator for a given locale.}
 \usage{
-.get_sep(locale)
+.get_sep(locale, dec = NULL)
 }
 \arguments{
 \item{locale}{Locale code or NULL.}
+
+\item{dec}{Decimal mark or NULL for the one of the locale.}
 }
 \value{
 ";" or ","

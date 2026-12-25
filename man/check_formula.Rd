@@ -4,7 +4,7 @@
 \alias{check_formula}
 \title{Check a formula for unknown function names and other problems}
 \usage{
-check_formula(formula, locale = NULL, full = FALSE)
+check_formula(formula, locale = NULL, full = FALSE, quiet = FALSE, dec = NULL)
 }
 \arguments{
 \item{formula}{Character scalar or vector of formulas, with or without
@@ -15,6 +15,13 @@ translated before checking.}
 
 \item{full}{Logical. If \code{TRUE}, run all checks instead of only looking
 for unknown function names.}
+
+\item{quiet}{Logical. If \code{TRUE}, there is no message for formulas
+without a finding.}
+
+\item{dec}{Decimal mark of the numbers in the formula, \code{"."} or \code{","}.
+NULL takes the one of the language. With a decimal comma
+arguments are separated by \verb{;}.}
 }
 \value{
 A data frame with columns \code{formula}, \code{fn}, \code{suggestion}.
@@ -41,8 +48,9 @@ The full check reports these types:
 \item \code{"quote"}: unclosed text or quoted sheet name.
 \item \code{"text"}: a text constant with more than 4095 characters, or 255 in a
 formula in storage format, where \verb{_LONGTEXT} holds the pieces of it.
-\item \code{"syntax"}: empty formula, operator without operand, or \verb{;} where the
-argument separator is \verb{,}.
+\item \code{"syntax"}: empty formula, operator without operand, a number or text
+next to another operand without operator, or \verb{;} where the argument
+separator is \verb{,}.
 \item \code{"arguments"}: wrong number of arguments. Functions without a documented
 number of arguments are not checked.
 \item \code{"value"}: a constant outside of the documented values of an argument.

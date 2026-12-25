@@ -31,7 +31,7 @@
     if (startsWith(val, "#"))             return("error")        # #REF!, #N/A, etc.
     if (startsWith(val, "{") && endsWith(val, "}"))
       return("array")
-    if (grepl("^[0-9]+(\\.[0-9]*)?([eE][+-]?[0-9]+)?$", val))
+    if (grepl("^([0-9]+([.,][0-9]*)?|[.,][0-9]+)([eE][+-]?[0-9]+)?$", val))
       return("number")
     if (val == " ")                       return("operator")   # whitespace op
     if (grepl("^[+*/^&=<>:-]+$", val))   return("operator")
@@ -168,8 +168,14 @@
 #' @param locale  Two-letter locale code or NULL. Used to select the correct
 #'                argument separator (`;` for German etc.) and to translate
 #'                localised function names in the display label.
+#' @param dec     Decimal mark of the numbers in the formula, `"."` or `","`.
+#'                NULL takes the one of the language. With a decimal comma
+#'                arguments are separated by `;`.
 #' @param print   Logical. Print the tree to the console (default TRUE).
 #'                Set FALSE to get the data frame silently.
+#' @param position Logical. If `TRUE`, the data frame has the columns `start`
+#'                and `end`, the position of each token in `formula` in
+#'                characters.
 #'
 #' @return A data frame with columns `depth`, `val`, `label`, invisibly.
 #'   `depth` is the nesting level (0 = root, 1 = top-level arguments, …).
@@ -181,18 +187,20 @@
 #' xlex("=IF(A1>0, VLOOKUP(A1, B:C, 2, 0), NA())")
 #' xlex("=LAMBDA(x, x * 2)(5)")
 #' xlex("=SUMMEWENNS(C2:C10; A2:A10; \"Berlin\")", locale = "de")
+#' xlex("=SUM(A1:A10) * 2", print = FALSE, position = TRUE)
 #' # Inspect OOXML form
 #' xlex(to_xml("=FILTER(A1:A10, B1:B10 > 0)"))
-xlex <- function(formula, locale = NULL, print = TRUE) {
-  stopifnot(is.character(formula), length(formula) == 1L)
+xlex <- function(formula, locale = NULL, print = TRUE, position = FALSE, dec = NULL) {
+  stopifnot(is.null(dec) || dec %in% c(".", ","), is.character(formula), length(formula) == 1L, isTRUE(position) || isFALSE(position))
   if (is.na(formula) || !nzchar(trimws(formula))) {
     if (print) message("<empty formula>")
-    return(invisible(data.frame(depth = integer(0), val = character(0),
-                                label = character(0),
-                                stringsAsFactors = FALSE)))
+    empty <- data.frame(depth = integer(0), val = character(0),
+                        label = character(0), stringsAsFactors = FALSE)
+    if (position) empty$start <- empty$end <- integer(0)
+    return(invisible(empty))
   }
 
-  sep    <- .get_sep(locale)
+  sep    <- .get_sep(locale, dec)
   tokens <- .tokenise(formula, sep = sep)
   tree   <- .build_tree(tokens, sep = sep)
 
@@ -213,6 +221,13 @@ xlex <- function(formula, locale = NULL, print = TRUE) {
   if (is.null(df)) df <- data.frame(depth = integer(0), val = character(0),
                                     label = character(0),
                                     stringsAsFactors = FALSE)
+
+  # every token is one row, in the order of the formula
+  if (position) {
+    place    <- .token_position(formula, tokens)
+    df$start <- place$start
+    df$end   <- place$end
+  }
 
   # ── Print ────────────────────────────────────────────────────────────────
   if (print) {

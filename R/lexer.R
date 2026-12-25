@@ -63,9 +63,16 @@ TOKEN_TYPES <- list(
     tokens[[n_tokens]] <<- list(type = type, val = val)
   }
 
-  is_ref_char  <- function(c) grepl("[A-Za-z0-9$]",   c, perl = TRUE)
-  is_id_start  <- function(c) grepl("[A-Za-z_]",      c, perl = TRUE)
-  is_id_cont   <- function(c) grepl("[A-Za-z0-9_.]",  c, perl = TRUE)
+  # Letters outside of ASCII in names, sheets and localized functions, by their
+  # code point: what counts as a letter in a regex depends on the session.
+  # Left out are the signs of Latin-1 and the general and CJK punctuation.
+  foreign <- unique(chars)
+  code    <- vapply(foreign, function(c) utf8ToInt(enc2utf8(c)), 1L, USE.NAMES = FALSE)
+  foreign <- foreign[code >= 192L & !code %in% c(215L, 247L, 8192:8303, 12288:12291) | code %in% c(170L, 181L, 186L)]
+
+  is_ref_char  <- function(c) grepl("[A-Za-z0-9$]", c, perl = TRUE)
+  is_id_start  <- function(c) grepl("[A-Za-z_\\\\]", c, perl = TRUE) || c %in% foreign
+  is_id_cont   <- function(c) grepl("[A-Za-z0-9_.?\\\\]", c, perl = TRUE) || c %in% foreign
   is_digit_dot <- function(c) grepl("[0-9.]",         c, perl = TRUE)
   is_upper     <- function(c) grepl("[A-Z]",          c, perl = TRUE)
 
@@ -164,6 +171,11 @@ TOKEN_TYPES <- list(
   # matched. Both endpoints must share the same shape.
   consume_cell_or_range <- function() {
     start <- pos
+    # Sheet1!#REF!, a deleted cell
+    if (substr_chars(pos, min(pos + 4L, n)) == "#REF!") {
+      pos <<- pos + 5L
+      return("#REF!")
+    }
     first <- consume_while(is_ref_char)
     if (!nzchar(first) || !.is_ref_shape(first)) {
       pos <<- start
@@ -173,7 +185,8 @@ TOKEN_TYPES <- list(
       pos <<- pos + 1L
       second_start <- pos
       second <- consume_while(is_ref_char)
-      if (!nzchar(second) || !.is_ref_shape(second)) {
+      # A1:INDEX(...) and A1:Sheet2!B2 end with a function or another sheet
+      if (!nzchar(second) || !.is_ref_shape(second) || (pos <= n && chars[pos] %in% c("(", "!"))) {
         pos <<- second_start - 1L
         return(first)
       }
@@ -353,9 +366,10 @@ TOKEN_TYPES <- list(
     # #SPILL!). The spill-anchor operator # is otherwise context-dependent:
     # it follows a ref and never precedes an uppercase letter directly.
     if (ch == "#") {
-      if (pos + 1L <= n && is_upper(chars[pos + 1L])) {
+      # Spanish errors have an inverted mark: #\u00a1REF!, #\u00bfNOMBRE?
+      if (pos + 1L <= n && (is_upper(chars[pos + 1L]) || chars[pos + 1L] %in% c("\u00a1", "\u00bf"))) {
         start <- pos
-        pos   <- pos + 1L
+        pos   <- pos + if (is_upper(chars[pos + 1L])) 1L else 2L
         # Body: uppercase letters, digits, /, _
         while (pos <= n && grepl("[A-Z0-9/_]", chars[pos], perl = TRUE)) {
           pos <- pos + 1L
@@ -446,7 +460,7 @@ TOKEN_TYPES <- list(
           pos <- pos + 1L
           second_start <- pos
           second <- consume_while(is_ref_char)
-          if (nzchar(second) && .is_ref_shape(second)) {
+          if (nzchar(second) && .is_ref_shape(second) && !(pos <= n && chars[pos] %in% c("(", "!"))) {
             emit(TOKEN_TYPES$REF, paste0(ident, ":", second))
             next
           }
@@ -490,7 +504,46 @@ TOKEN_TYPES <- list(
 
   if (n_tokens < length(tokens)) length(tokens) <- n_tokens
 
-  .merge_whitespace_refs(tokens)
+  tokens <- .merge_whitespace_refs(tokens)
+  if (sep == ";") tokens <- .merge_decimal_commas(tokens)
+  tokens
+}
+
+# In languages with ";" between arguments the comma is the decimal mark: 1,5
+# arrives as three tokens and becomes one. Formulas that use the comma between
+# arguments are accepted as well. The comma is read that way if there is no
+# ";" and at least one comma that cannot be a decimal mark, as in
+# ROUND(A1,2) or SUM(1,2,3).
+.merge_decimal_commas <- function(tokens) {
+  n     <- length(tokens)
+  other <- vapply(tokens, function(t) t$type == TOKEN_TYPES$OTHER, NA)
+  val   <- vapply(tokens, function(t) t$val, "")
+  comma <- which(other & val == ",")
+  if (length(comma) == 0L) return(tokens)
+
+  whole    <- other & grepl("^[0-9]+$", val)
+  fraction <- other & grepl("^[0-9]+([eE][+-]?[0-9]+)?$", val)
+  semi     <- any(other & val == ";")
+  before   <- c(FALSE, whole)[comma]
+  # ,5 without a zero
+  short    <- semi & (c("(", val)[comma] %in% c("(", ";", "+", "-", "*", "/", "^", "&", "=", "<", ">") |
+                        !nzchar(trimws(c("(", val)[comma])))
+  after    <- c(fraction, FALSE)[comma + 1L]
+  chained  <- (comma + 2L) %in% comma | (comma - 2L) %in% comma
+  decimal  <- (before | short) & after & !(chained & !semi)
+  if (!semi && !all(decimal)) return(tokens)
+
+  drop <- logical(n)
+  for (k in comma[decimal]) {
+    if (k > 1L && whole[k - 1L]) {
+      tokens[[k - 1L]]$val <- paste0(val[k - 1L], ",", val[k + 1L])
+      drop[k] <- TRUE
+    } else {
+      tokens[[k]]$val <- paste0(",", val[k + 1L])
+    }
+    drop[k + 1L] <- TRUE
+  }
+  tokens[!drop]
 }
 
 # Post-lex merge for "REF (space)* : (space)* REF" → single REF token.

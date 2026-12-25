@@ -469,18 +469,23 @@ test_that("array literals are one OTHER token with internals shielded", {
   expect_equal(toks[[1]]$val, "{1,2;3,4}")
 })
 
-test_that("array column/row separators survive locale conversion", {
+test_that("array constants have the separators of the language", {
   skip_if_not(has_terminology(), "needs terminology cache")
-  # German source: outer separator is ';', inner array still uses ,/;
-  expect_equal(
-    to_xml("=SUM({1,2;3,4};A1)", locale = "de"),
-    "=SUM({1,2;3,4},A1)"
-  )
-  # Round-trip German -> OOXML -> German. Function names are also
-  # localised on the way back, so SUM -> SUMME.
-  rt <- round_trip("=SUM({1,2;3,4};A1)", locale = "de", out_locale = "de")
-  expect_equal(rt$xml,     "=SUM({1,2;3,4},A1)")
-  expect_equal(rt$formula, "=SUMME({1,2;3,4};A1)")
+  stored <- "=SUM({1.5,-2;3,4},A1)"
+  expect_equal(from_xml(stored, locale = "es"), "=SUMA({1,5\\-2;3\\4};A1)")
+  expect_equal(from_xml(stored, locale = "fr"), "=SOMME({1,5.-2;3.4};A1)")
+  expect_equal(from_xml(stored, locale = "ja"), stored)
+  stored <- c(stored, "=SUM({1,2;3,4})", "=SUM({1.5;2.5})", "=SUM({1.5})", "=SUM({1,2,3})", "=SUM({-0.5,1E-3;1.5E+20,0})",
+              "=SUM({\"a.b\\c,d;e\"\"\",#N/A;#REF!,1})", "=SUM({#DIV/0!,#VALUE!})")
+  for (lang in c("es", "fr", "it", "nl")) expect_equal(to_xml(from_xml(stored, locale = lang), locale = lang), stored)
+
+  # both separators are read in every language with a decimal comma
+  expect_equal(to_xml("=SOMME({1,5\\2;3\\4})", locale = "fr"), "=SUM({1.5,2;3,4})")
+  # 1,2 is a number
+  expect_equal(to_xml("=SOMME({1,2;3,4};A1)", locale = "fr"), "=SUM({1.2;3.4},A1)")
+  # separators of the storage format
+  expect_equal(to_xml("=SOMME({1,2,3};{\"a\",\"b\"};{1.5,2;3,4})", locale = "fr"), "=SUM({1,2,3},{\"a\",\"b\"},{1.5,2;3,4})")
+  expect_equal(to_xml("=SUMA({1.5,2})", locale = "es"), "=SUM({1.5,2})")
 })
 
 test_that("array literals can contain string elements with separators", {
@@ -658,4 +663,94 @@ test_that("newer functions get the prefix", {
   expect_equal(function_prefix(fns), rep("xlfn", length(fns)))
   expect_equal(to_xml("=TRANSLATE(A1,\"en\",\"de\")"), "=_xlfn.TRANSLATE(A1,\"en\",\"de\")")
   expect_equal(from_xml("=_xlfn.STOCKHISTORY(\"MSFT\",46023)"), "=STOCKHISTORY(\"MSFT\",46023)")
+})
+
+test_that("the brackets of @(...) survive a round trip", {
+  stored <- c("=_xlfn.SINGLE(A1:A3+1)", "=_xlfn.SINGLE(1/0)", "=_xlfn.SINGLE(-A1:A3)", "=_xlfn.SINGLE(5)", "=_xlfn.SINGLE(\"a\")",
+              "=2*_xlfn.SINGLE(SUM(A1)+_xlfn.SINGLE(B1:B3))", "=_xlfn.SINGLE(SUM(A1)*(B1:B2))", "=_xlfn.SINGLE(A:A)",
+              "=_xlfn.SINGLE(_xlfn.LAMBDA(_xlpm.x,_xlpm.x)(A1:A3))", "=IF(_xlfn.SINGLE((A1:A2,B1:B2)),1,2)")
+  for (f in stored) expect_equal(to_xml(from_xml(f)), f)
+  expect_equal(from_xml("=_xlfn.SINGLE(A1:A3+1)"), "=@(A1:A3+1)")
+  expect_equal(from_xml("=_xlfn.SINGLE(_xlfn.SEQUENCE(3))"), "=@SEQUENCE(3)")
+  expect_equal(to_xml("=@ (A1:A3+1)*2"), "=_xlfn.SINGLE(A1:A3+1)*2")
+})
+
+test_that("a range can end with a function or on a sheet", {
+  expect_equal(to_xml("=SUM(Data!D2:INDEX(Data!D2:D6,3))"), "=SUM(Data!D2:INDEX(Data!D2:D6,3))")
+  expect_equal(to_xml("=SUM(A1:XLOOKUP(1,A1:A3,B1:B3))"), "=SUM(A1:_xlfn.XLOOKUP(1,A1:A3,B1:B3))")
+  expect_equal(vapply(.tokenise("=Data!D2:INDEX(A1)"), `[[`, "", "val"), c("Data!D2", ":", "INDEX", "(", "A1", ")"))
+  expect_equal(to_xml("=@Sheet1!#REF!+Sheet1!#REF!#"), "=_xlfn.SINGLE(Sheet1!#REF!)+_xlfn.ANCHORARRAY(Sheet1!#REF!)")
+})
+
+test_that("a trim reference in storage format stays as it is", {
+  stored <- "=SUM(_xlfn._TRO_TRAILING(A1:B5))"
+  expect_silent(got <- to_xml(stored))
+  expect_equal(got, stored)
+})
+
+test_that("decimal commas are not separators", {
+  join <- function(x) vapply(.tokenise(x, sep = ";"), `[[`, "", "val")
+  expect_equal(join("=F(1,5;2)"), c("F", "(", "1,5", ";", "2", ")"))
+  expect_equal(join("=1,5E-3+2,5"), c("1,5E-3", "+", "2,5"))
+  expect_equal(join("=F(,5;-,5)"), c("F", "(", ",5", ";", "-", ",5", ")"))
+  # no semicolon, and a comma that cannot be a decimal mark
+  expect_equal(join("=F(A1,2)"), c("F", "(", "A1", ",", "2", ")"))
+  expect_equal(join("=F(1,2,3)"), c("F", "(", "1", ",", "2", ",", "3", ")"))
+  expect_equal(join("=F(\"1,5\";A1)"), c("F", "(", "\"1,5\"", ";", "A1", ")"))
+})
+
+test_that("numbers, TRUE and FALSE, errors and arrays are translated", {
+  skip_if_not(has_terminology(), "needs terminology cache")
+  expect_equal(to_xml("=SOMME(1,5;,5;A1)", locale = "fr"), "=SUM(1.5,0.5,A1)")
+  expect_equal(from_xml("=SUM(1.5,.5,A1)", locale = "fr"), "=SOMME(1,5;0,5;A1)")
+  expect_equal(to_xml("=SOMME({1,5\\2;3\\\"a\\,b\"};1)", locale = "fr"), "=SUM({1.5,2;3,\"a\\,b\"},1)")
+  stored <- c("=IF(TRUE,1.5,FALSE)", "=IF(A1=#VALUE!,#N/A,#NAME?)", "=SUM(1.5)", "=_xlfn.SINGLE(1.5)+1E-3",
+              "=IF(#NULL!,#REF!,#NUM!)+#DIV/0!", "=\"1.5\"&TRUE")
+  for (lang in c("fr", "es", "de", "it", "nl")) expect_equal(to_xml(from_xml(stored, locale = lang), locale = lang), stored)
+  expect_equal(from_xml("=IF(A1=#VALUE!,1,#NAME?)", locale = "fr"), "=SI(A1=#VALEUR!;1;#NOM?)")
+  expect_equal(from_xml("=IF(A1=#NUM!,1,2)", locale = "es"), "=SI(A1=#\u00a1NUM!;1;2)")
+  # languages with a comma between arguments
+  expect_equal(from_xml("=SUM(1.5,2)", locale = "ja"), "=SUM(1.5,2)")
+})
+
+test_that("letters outside of ASCII belong to a name", {
+  sheet <- "\u00c9t\u00e91"
+  name  <- "\u03b1_\u03b2"
+  expect_equal(to_xml(paste0("=", sheet, "!A1#")), paste0("=_xlfn.ANCHORARRAY(", sheet, "!A1)"))
+  expect_equal(to_xml(paste0("=@", name)), paste0("=_xlfn.SINGLE(", name, ")"))
+  stored <- paste0("=_xlfn.LET(_xlpm.", name, ",1,_xlpm.", name, "+1)")
+  expect_equal(to_xml(paste0("=LET(", name, ",1,", name, "+1)")), stored)
+  expect_equal(to_xml(from_xml(stored)), stored)
+  expect_equal(vapply(.tokenise(paste0("=caf\u00e91+", sheet, "(A1)")), `[[`, "", "val"), c("caf\u00e91", "+", sheet, "(", "A1", ")"))
+  expect_equal(shift_formula(paste0("=", sheet, "!A1+caf\u00e91"), 1), paste0("=", sheet, "!A2+caf\u00e91"))
+  expect_equal(formula_refs(paste0("=", sheet, "!A1"))$sheet, sheet)
+  # signs do not
+  expect_equal(length(.tokenise("=a\u00d7b")), 3L)
+})
+
+test_that("localized function names outside of ASCII are translated", {
+  skip_if_not(has_terminology(), "needs terminology cache")
+  local_mocked_bindings(.locale_to_english = function(fn_name, locale) if (fn_name == "D\u00c9CALER") "OFFSET" else fn_name)
+  expect_equal(to_xml("=D\u00c9CALER(A1;1;0)", locale = "fr"), "=OFFSET(A1,1,0)")
+})
+
+test_that("@ and # work on names", {
+  stored <- c("=_xlfn.LAMBDA(_xlpm.x,_xlfn.SINGLE(_xlpm.x))(A1:A3)", "=SUM(_xlfn.ANCHORARRAY(sales))",
+              "=_xlfn.LET(_xlpm.x,A1,_xlfn.SINGLE(_xlfn.ANCHORARRAY(_xlpm.x)))")
+  shown <- c("=LAMBDA(x,@x)(A1:A3)", "=SUM(sales#)", "=LET(x,A1,@x#)")
+  expect_equal(to_xml(shown), stored)
+  expect_equal(from_xml(stored), shown)
+})
+
+test_that("English formulas can have a decimal comma", {
+  shown  <- c("=IF(TRUE;0;1,5)", "=SUM({1,5\\2;3\\4};1)", "=LET(x;,5;x+1)", "=IF(A1=#N/A;1;2)", "=SQRT(0,5)")
+  stored <- c("=IF(TRUE,0,1.5)", "=SUM({1.5,2;3,4},1)", "=_xlfn.LET(_xlpm.x,0.5,_xlpm.x+1)", "=IF(A1=#N/A,1,2)", "=SQRT(0.5)")
+  expect_equal(to_xml(shown, dec = ","), stored)
+  expect_equal(to_xml(from_xml(stored, dec = ","), dec = ","), stored)
+  expect_equal(from_xml(stored, dec = ",")[-3L], shown[-3L])
+  expect_equal(nrow(check_formula(shown, full = TRUE, quiet = TRUE, dec = ",")), 0L)
+  expect_equal(check_formula("=ROUND(1,5)", full = TRUE, dec = ",")$message, "ROUND takes 2 arguments, not 1")
+  expect_equal(xlex("=F(1,5;2)", print = FALSE, dec = ",")$val, c("F", "(", "1,5", ";", "2", ")"))
+  expect_equal(from_xml("=SUM(1.5,2)", dec = "."), "=SUM(1.5,2)")
+  expect_error(to_xml("=1", dec = ";"))
 })

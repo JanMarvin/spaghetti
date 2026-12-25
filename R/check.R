@@ -15,8 +15,9 @@
 #' * `"quote"`: unclosed text or quoted sheet name.
 #' * `"text"`: a text constant with more than 4095 characters, or 255 in a
 #'   formula in storage format, where `_LONGTEXT` holds the pieces of it.
-#' * `"syntax"`: empty formula, operator without operand, or `;` where the
-#'   argument separator is `,`.
+#' * `"syntax"`: empty formula, operator without operand, a number or text
+#'   next to another operand without operator, or `;` where the argument
+#'   separator is `,`.
 #' * `"arguments"`: wrong number of arguments. Functions without a documented
 #'   number of arguments are not checked.
 #' * `"value"`: a constant outside of the documented values of an argument.
@@ -44,8 +45,13 @@
 #'                 leading `=`.
 #' @param locale   Locale code or NULL. When set, localised names are
 #'                 translated before checking.
+#' @param dec      Decimal mark of the numbers in the formula, `"."` or `","`.
+#'                 NULL takes the one of the language. With a decimal comma
+#'                 arguments are separated by `;`.
 #' @param full     Logical. If `TRUE`, run all checks instead of only looking
 #'                 for unknown function names.
+#' @param quiet    Logical. If `TRUE`, there is no message for formulas
+#'                 without a finding.
 #'
 #' @return A data frame with columns `formula`, `fn`, `suggestion`.
 #'   `fn` is the unknown function name. `suggestion` is a comma-separated
@@ -63,16 +69,16 @@
 #'
 #' check_formula("=IF(A1>0, ROUND(A1), 0", full = TRUE)
 #' check_formula(c("=WEEKNUM(A1,22)", "=A1+"), full = TRUE)
-check_formula <- function(formula, locale = NULL, full = FALSE) {
-  stopifnot(is.character(formula), isTRUE(full) || isFALSE(full))
+check_formula <- function(formula, locale = NULL, full = FALSE, quiet = FALSE, dec = NULL) {
+  stopifnot(is.character(formula), is.null(dec) || dec %in% c(".", ","), isTRUE(full) || isFALSE(full), isTRUE(quiet) || isFALSE(quiet))
 
   all_known <- .spaghetti_env$ALL_KNOWN
-  local_sep <- .get_sep(locale)
+  local_sep <- .get_sep(locale, dec)
   issues    <- list()
 
   for (f in formula) {
     if (full) {
-      if (!is.na(f)) issues <- c(issues, .check_full(f, locale))
+      if (!is.na(f)) issues <- c(issues, .check_full(f, locale, local_sep))
       next
     }
     if (is.na(f) || !nzchar(f)) next
@@ -107,9 +113,9 @@ check_formula <- function(formula, locale = NULL, full = FALSE) {
       empty$position <- integer(0)
       empty$type     <- character(0)
       empty$message  <- character(0)
-      message("No problems found.")
+      if (!quiet) message("No problems found.")
     } else {
-      message("No unknown functions found.")
+      if (!quiet) message("No unknown functions found.")
     }
     return(invisible(empty))
   }
@@ -119,8 +125,7 @@ check_formula <- function(formula, locale = NULL, full = FALSE) {
 
 # All checks of one formula. Returns a list of one row data frames, ordered by
 # position.
-.check_full <- function(formula, locale) {
-  sep       <- .get_sep(locale)
+.check_full <- function(formula, locale, sep) {
   chars     <- strsplit(formula, "", fixed = TRUE)[[1L]]
   found     <- list()
   # findings on arguments, dropped if brackets or quotes are broken
@@ -189,6 +194,8 @@ check_formula <- function(formula, locale = NULL, full = FALSE) {
   prev      <- "start"     # start, open, sep, operator, operand
   prev_val  <- ""
   prev_pos  <- 0L
+  last_end  <- 0L
+  last_constant <- FALSE
   deepest   <- FALSE
 
   for (k in seq_len(n)) {
@@ -259,6 +266,14 @@ check_formula <- function(formula, locale = NULL, full = FALSE) {
         kind <- "postfix"
       }
     }
+
+    # a space intersects two references, a number or a text needs an operator
+    constant <- type == TOKEN_TYPES$STRING || (other && grepl("^([0-9]|[.,][0-9])", val))
+    if (kind %in% c("operand", "function") && prev == "operand" && length(squares) == 0L && pos > last_end && (constant || last_constant)) {
+      found <- c(found, list(add(pos, "syntax", paste0("missing operator before '", val, "'"))))
+    }
+    last_constant <- constant
+    last_end <- pos + nchar(val)
 
     # <=, >= and <> arrive as two tokens
     if (kind == "operator" && prev == "operator" && pos == prev_pos + 1L &&
@@ -361,10 +376,7 @@ check_formula <- function(formula, locale = NULL, full = FALSE) {
           suggestion = if (length(suggestions) > 0L) paste(suggestions, collapse = ", ") else NA_character_
         )))
       }
-      # a name of LET or LAMBDA, or a name the lexer cut off (non-ASCII)
-      cut_off <- k > 1L && position[k - 1L] + nchar(tokens[[k - 1L]]$val) == pos &&
-        any(utf8ToInt(tokens[[k - 1L]]$val) > 127L)
-      if (local_name || cut_off) fn <- ""
+      if (local_name) fn <- ""
       pending <- list(fn = fn, pos = pos)
     } else if (kind == "open") {
       frame <- list(fn = "", pos = pos, call = FALSE, value_call = prev == "operand", seps = 0L,
