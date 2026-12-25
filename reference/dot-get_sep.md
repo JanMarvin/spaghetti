@@ -6,7 +6,7 @@ list lives in `.spaghetti_env$SEMICOLON_LOCALES` (see R/aaa.R).
 ## Usage
 
 ``` r
-.get_sep(locale)
+.get_sep(locale, dec = NULL)
 ```
 
 ## Arguments
@@ -14,6 +14,10 @@ list lives in `.spaghetti_env$SEMICOLON_LOCALES` (see R/aaa.R).
 - locale:
 
   Locale code or NULL.
+
+- dec:
+
+  Decimal mark or NULL for the one of the locale.
 
 ## Value
 

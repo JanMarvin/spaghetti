@@ -6,6 +6,8 @@
   : Check a formula for unknown function names and other problems
 - [`clear_terminology()`](https://janmarvin.github.io/spaghetti/reference/clear_terminology.md)
   : Remove the cached terminology RDS.
+- [`formula_refs()`](https://janmarvin.github.io/spaghetti/reference/formula_refs.md)
+  : List the references of a formula
 - [`from_xml()`](https://janmarvin.github.io/spaghetti/reference/from_xml.md)
   : Convert an OOXML storage formula to user-facing format
 - [`function_description()`](https://janmarvin.github.io/spaghetti/reference/function_description.md)
@@ -22,6 +24,8 @@
   : Round-trip a formula through OOXML and back
 - [`setup_terminology()`](https://janmarvin.github.io/spaghetti/reference/setup_terminology.md)
   : Download and parse the Microsoft Terminology Collection.
+- [`shift_formula()`](https://janmarvin.github.io/spaghetti/reference/shift_formula.md)
+  : Move the references of a formula
 - [`supported_locales()`](https://janmarvin.github.io/spaghetti/reference/supported_locales.md)
   : List supported locale codes.
 - [`terminology_info()`](https://janmarvin.github.io/spaghetti/reference/terminology_info.md)

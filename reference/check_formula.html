@@ -53,7 +53,7 @@ spreadsheet software reject it or return an error.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">check_formula</span><span class="op">(</span><span class="va">formula</span>, locale <span class="op">=</span> <span class="cn">NULL</span>, full <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">check_formula</span><span class="op">(</span><span class="va">formula</span>, locale <span class="op">=</span> <span class="cn">NULL</span>, full <span class="op">=</span> <span class="cn">FALSE</span>, quiet <span class="op">=</span> <span class="cn">FALSE</span>, dec <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -74,6 +74,17 @@ translated before checking.</p></dd>
 <dd><p>Logical. If <code>TRUE</code>, run all checks instead of only looking
 for unknown function names.</p></dd>
 
+
+<dt id="arg-quiet">quiet<a class="anchor" aria-label="anchor" href="#arg-quiet"></a></dt>
+<dd><p>Logical. If <code>TRUE</code>, there is no message for formulas
+without a finding.</p></dd>
+
+
+<dt id="arg-dec">dec<a class="anchor" aria-label="anchor" href="#arg-dec"></a></dt>
+<dd><p>Decimal mark of the numbers in the formula, <code>"."</code> or <code>","</code>.
+NULL takes the one of the language. With a decimal comma
+arguments are separated by <code>;</code>.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -93,8 +104,9 @@ Returns an empty data frame (invisibly) if no issues are found.</p>
 <li><p><code>"quote"</code>: unclosed text or quoted sheet name.</p></li>
 <li><p><code>"text"</code>: a text constant with more than 4095 characters, or 255 in a
 formula in storage format, where <code>_LONGTEXT</code> holds the pieces of it.</p></li>
-<li><p><code>"syntax"</code>: empty formula, operator without operand, or <code>;</code> where the
-argument separator is <code>,</code>.</p></li>
+<li><p><code>"syntax"</code>: empty formula, operator without operand, a number or text
+next to another operand without operator, or <code>;</code> where the argument
+separator is <code>,</code>.</p></li>
 <li><p><code>"arguments"</code>: wrong number of arguments. Functions without a documented
 number of arguments are not checked.</p></li>
 <li><p><code>"value"</code>: a constant outside of the documented values of an argument.

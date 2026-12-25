@@ -4,12 +4,16 @@ Bidirectional translator between Excel user-facing formulas (as seen in
 the formula bar) and the OOXML storage format (as found inside `.xlsx`
 XML).
 
-**Key features:** - Automatic prefix injection (`_xlfn.`, `_xlws.`,
-`_xlpm.`) for Excel 365+ functions - Spill operator (`#`) and implicit
-intersection (`@`) translation - LAMBDA and LET parameter scoping with
-`_xlpm.` prefixes - Localised formula support (translate between
-languages) - Vectorized — works with single formulas or character
-vectors - Formula linting with spelling suggestions for typos
+**Key features:**
+
+- Automatic prefix injection (`_xlfn.`, `_xlws.`, `_xlpm.`) for Excel
+  365+ functions
+- Spill operator (`#`) and implicit intersection (`@`) translation
+- LAMBDA and LET parameter scoping with `_xlpm.` prefixes
+- Localised formula support (translate between languages)
+- Vectorized — works with single formulas or character vectors
+- Formula linting with spelling suggestions for typos
+- Move formulas to other cells and list the cells they refer to
 
 ## Why does this exist?
 
@@ -241,6 +245,34 @@ print(readable_de)
 | `function_prefix(fn)` | — | Check which tier a function name falls into |
 | [`supported_locales()`](https://janmarvin.github.io/spaghetti/reference/supported_locales.md) | — | List available locale codes |
 | `check_formula(formula, locale, full)` | — | Lint formulas for unknown function names with spelling suggestions and, with `full = TRUE`, other problems |
+| `shift_formula(formula, rows, cols)` | — | Move the relative references of a formula, e.g. to fill it down |
+| `formula_refs(formula)` | — | List the cells, ranges and tables a formula refers to |
+| `xlex(formula)` | — | Show the tokens of a formula as a tree |
+
+## Filling and auditing formulas
+
+[`shift_formula()`](https://janmarvin.github.io/spaghetti/reference/shift_formula.md)
+moves the relative references of a formula, as copying a cell does. Rows
+and columns are vectorized, so one formula fills a column:
+
+``` r
+
+shift_formula("=XLOOKUP(A2,$E$2:$E$9,F$2:F$9)", rows = 0:2)
+#> [1] "=XLOOKUP(A2,$E$2:$E$9,F$2:F$9)" "=XLOOKUP(A3,$E$2:$E$9,F$2:F$9)"
+#> [3] "=XLOOKUP(A4,$E$2:$E$9,F$2:F$9)"
+```
+
+[`formula_refs()`](https://janmarvin.github.io/spaghetti/reference/formula_refs.md)
+lists what a formula refers to:
+
+``` r
+
+formula_refs("=SUM('My Sheet'!A1:B5)*$C$1+SUM(Table1[Sales])")[, -1]
+#>   position              ref workbook    sheet          area  type
+#> 1        6 'My Sheet'!A1:B5     <NA> My Sheet         A1:B5 range
+#> 2       24             $C$1     <NA>     <NA>            C1  cell
+#> 3       33    Table1[Sales]     <NA>     <NA> Table1[Sales] table
+```
 
 ## Localisation
 
@@ -249,6 +281,17 @@ authored in a localised application (e.g. German `SUMMEWENN` instead of
 `SUMIF`), pass the `locale` argument to
 [`to_xml()`](https://janmarvin.github.io/spaghetti/reference/to_xml.md)
 to translate first.
+
+The decimal mark does not depend on the language of the functions.
+English formulas with a decimal comma need no setup:
+
+``` r
+
+to_xml("=SUM(1,5;2)", dec = ",")
+#> [1] "=SUM(1.5,2)"
+from_xml("=SUM({1.5,2;3,4})", dec = ",")
+#> [1] "=SUM({1,5\\2;3\\4})"
+```
 
 **Setup required**: run
 [`setup_terminology()`](https://janmarvin.github.io/spaghetti/reference/setup_terminology.md)
@@ -268,6 +311,10 @@ round_trip("=SUMMEWENNS(C2:C10; A2:A10; \"Berlin\")", locale = "de", out_locale 
 #> $formula
 #> [1] "=SUMAR.SI.CONJUNTO(C2:C10; A2:A10; \"Berlin\")"
 ```
+
+Decimal commas, array constants, `TRUE` and `FALSE` and, for `de`, `es`,
+`fr`, `it` and `nl`, error constants are translated too:
+`=SI(A1=#VALEUR!;1,5;2)` is stored as `=IF(A1=#VALUE!,1.5,2)`.
 
 Supported locales: `de`, `fr`, `es`, `it`, `nl`, `pt`, `pl`, `sv`,
 others …

@@ -8,7 +8,7 @@ spreadsheet software reject it or return an error.
 ## Usage
 
 ``` r
-check_formula(formula, locale = NULL, full = FALSE)
+check_formula(formula, locale = NULL, full = FALSE, quiet = FALSE, dec = NULL)
 ```
 
 ## Arguments
@@ -26,6 +26,17 @@ check_formula(formula, locale = NULL, full = FALSE)
 
   Logical. If `TRUE`, run all checks instead of only looking for unknown
   function names.
+
+- quiet:
+
+  Logical. If `TRUE`, there is no message for formulas without a
+  finding.
+
+- dec:
+
+  Decimal mark of the numbers in the formula, `"."` or `","`. NULL takes
+  the one of the language. With a decimal comma arguments are separated
+  by `;`.
 
 ## Value
 
@@ -54,8 +65,9 @@ The full check reports these types:
 - `"text"`: a text constant with more than 4095 characters, or 255 in a
   formula in storage format, where `_LONGTEXT` holds the pieces of it.
 
-- `"syntax"`: empty formula, operator without operand, or `;` where the
-  argument separator is `,`.
+- `"syntax"`: empty formula, operator without operand, a number or text
+  next to another operand without operator, or `;` where the argument
+  separator is `,`.
 
 - `"arguments"`: wrong number of arguments. Functions without a
   documented number of arguments are not checked.

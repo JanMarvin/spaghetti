@@ -8,7 +8,7 @@ function node.
 ## Usage
 
 ``` r
-xlex(formula, locale = NULL, print = TRUE)
+xlex(formula, locale = NULL, print = TRUE, position = FALSE, dec = NULL)
 ```
 
 ## Arguments
@@ -27,6 +27,17 @@ xlex(formula, locale = NULL, print = TRUE)
 
   Logical. Print the tree to the console (default TRUE). Set FALSE to
   get the data frame silently.
+
+- position:
+
+  Logical. If `TRUE`, the data frame has the columns `start` and `end`,
+  the position of each token in `formula` in characters.
+
+- dec:
+
+  Decimal mark of the numbers in the formula, `"."` or `","`. NULL takes
+  the one of the language. With a decimal comma arguments are separated
+  by `;`.
 
 ## Value
 
@@ -108,6 +119,7 @@ xlex("=SUMMEWENNS(C2:C10; A2:A10; \"Berlin\")", locale = "de")
 #>       ¦--            operator 
 #>       ¦-- "Berlin"   text 
 #>       °-- )          fun_close 
+xlex("=SUM(A1:A10) * 2", print = FALSE, position = TRUE)
 # Inspect OOXML form
 xlex(to_xml("=FILTER(A1:A10, B1:B10 > 0)"))
 #> root 

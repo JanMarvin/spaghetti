@@ -58,7 +58,16 @@
 <!-- badges: start -->
 
 <p>Bidirectional translator between Excel user-facing formulas (as seen in the formula bar) and the OOXML storage format (as found inside <code>.xlsx</code> XML).</p>
-<p><strong>Key features:</strong> - Automatic prefix injection (<code>_xlfn.</code>, <code>_xlws.</code>, <code>_xlpm.</code>) for Excel 365+ functions - Spill operator (<code>#</code>) and implicit intersection (<code>@</code>) translation - LAMBDA and LET parameter scoping with <code>_xlpm.</code> prefixes - Localised formula support (translate between languages) - Vectorized — works with single formulas or character vectors - Formula linting with spelling suggestions for typos</p>
+<p><strong>Key features:</strong></p>
+<ul>
+<li>Automatic prefix injection (<code>_xlfn.</code>, <code>_xlws.</code>, <code>_xlpm.</code>) for Excel 365+ functions</li>
+<li>Spill operator (<code>#</code>) and implicit intersection (<code>@</code>) translation</li>
+<li>LAMBDA and LET parameter scoping with <code>_xlpm.</code> prefixes</li>
+<li>Localised formula support (translate between languages)</li>
+<li>Vectorized — works with single formulas or character vectors</li>
+<li>Formula linting with spelling suggestions for typos</li>
+<li>Move formulas to other cells and list the cells they refer to</li>
+</ul>
 <div class="section level2">
 <h2 id="why-does-this-exist">Why does this exist?<a class="anchor" aria-label="anchor" href="#why-does-this-exist"></a>
 </h2>
@@ -326,15 +335,52 @@
 <td>—</td>
 <td>Lint formulas for unknown function names with spelling suggestions and, with <code>full = TRUE</code>, other problems</td>
 </tr>
+<tr>
+<td><code>shift_formula(formula, rows, cols)</code></td>
+<td>—</td>
+<td>Move the relative references of a formula, e.g. to fill it down</td>
+</tr>
+<tr>
+<td><code>formula_refs(formula)</code></td>
+<td>—</td>
+<td>List the cells, ranges and tables a formula refers to</td>
+</tr>
+<tr>
+<td><code>xlex(formula)</code></td>
+<td>—</td>
+<td>Show the tokens of a formula as a tree</td>
+</tr>
 </tbody>
 </table>
+</div>
+<div class="section level2">
+<h2 id="filling-and-auditing-formulas">Filling and auditing formulas<a class="anchor" aria-label="anchor" href="#filling-and-auditing-formulas"></a>
+</h2>
+<p><code><a href="reference/shift_formula.html">shift_formula()</a></code> moves the relative references of a formula, as copying a cell does. Rows and columns are vectorized, so one formula fills a column:</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/shift_formula.html">shift_formula</a></span><span class="op">(</span><span class="st">"=XLOOKUP(A2,$E$2:$E$9,F$2:F$9)"</span>, rows <span class="op">=</span> <span class="fl">0</span><span class="op">:</span><span class="fl">2</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] "=XLOOKUP(A2,$E$2:$E$9,F$2:F$9)" "=XLOOKUP(A3,$E$2:$E$9,F$2:F$9)"</span></span>
+<span><span class="co">#&gt; [3] "=XLOOKUP(A4,$E$2:$E$9,F$2:F$9)"</span></span></code></pre></div>
+<p><code><a href="reference/formula_refs.html">formula_refs()</a></code> lists what a formula refers to:</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/formula_refs.html">formula_refs</a></span><span class="op">(</span><span class="st">"=SUM('My Sheet'!A1:B5)*$C$1+SUM(Table1[Sales])"</span><span class="op">)</span><span class="op">[</span>, <span class="op">-</span><span class="fl">1</span><span class="op">]</span></span>
+<span><span class="co">#&gt;   position              ref workbook    sheet          area  type</span></span>
+<span><span class="co">#&gt; 1        6 'My Sheet'!A1:B5     &lt;NA&gt; My Sheet         A1:B5 range</span></span>
+<span><span class="co">#&gt; 2       24             $C$1     &lt;NA&gt;     &lt;NA&gt;            C1  cell</span></span>
+<span><span class="co">#&gt; 3       33    Table1[Sales]     &lt;NA&gt;     &lt;NA&gt; Table1[Sales] table</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="localisation">Localisation<a class="anchor" aria-label="anchor" href="#localisation"></a>
 </h2>
 <p><code>openxlsx2</code> only accepts English function names. If you have formulas authored in a localised application (e.g. German <code>SUMMEWENN</code> instead of <code>SUMIF</code>), pass the <code>locale</code> argument to <code><a href="reference/to_xml.html">to_xml()</a></code> to translate first.</p>
+<p>The decimal mark does not depend on the language of the functions. English formulas with a decimal comma need no setup:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/to_xml.html">to_xml</a></span><span class="op">(</span><span class="st">"=SUM(1,5;2)"</span>, dec <span class="op">=</span> <span class="st">","</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] "=SUM(1.5,2)"</span></span>
+<span><span class="fu"><a href="reference/from_xml.html">from_xml</a></span><span class="op">(</span><span class="st">"=SUM({1.5,2;3,4})"</span>, dec <span class="op">=</span> <span class="st">","</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] "=SUM({1,5\\2;3\\4})"</span></span></code></pre></div>
 <p><strong>Setup required</strong>: run <code><a href="reference/setup_terminology.html">setup_terminology()</a></code> once per machine to download the function-name translation data. Without that, locale calls will error.</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># German formula → OOXML (translates SUMMEWENNS, SVERWEIS, etc.)</span></span>
 <span><span class="fu"><a href="reference/to_xml.html">to_xml</a></span><span class="op">(</span><span class="st">"=SUMMEWENNS(C2:C10; A2:A10; \"Berlin\")"</span>, locale <span class="op">=</span> <span class="st">"de"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] "=SUMIFS(C2:C10, A2:A10, \"Berlin\")"</span></span>
@@ -345,13 +391,14 @@
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $formula</span></span>
 <span><span class="co">#&gt; [1] "=SUMAR.SI.CONJUNTO(C2:C10; A2:A10; \"Berlin\")"</span></span></code></pre></div>
+<p>Decimal commas, array constants, <code>TRUE</code> and <code>FALSE</code> and, for <code>de</code>, <code>es</code>, <code>fr</code>, <code>it</code> and <code>nl</code>, error constants are translated too: <code>=SI(A1=#VALEUR!;1,5;2)</code> is stored as <code>=IF(A1=#VALUE!,1.5,2)</code>.</p>
 <p>Supported locales: <code>de</code>, <code>fr</code>, <code>es</code>, <code>it</code>, <code>nl</code>, <code>pt</code>, <code>pl</code>, <code>sv</code>, others …</p>
 </div>
 <div class="section level2">
 <h2 id="formula-linting">Formula linting<a class="anchor" aria-label="anchor" href="#formula-linting"></a>
 </h2>
 <p><code><a href="reference/check_formula.html">check_formula()</a></code> validates function names and suggests corrections for typos:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Catch typos before they become #NAME? errors</span></span>
 <span><span class="fu"><a href="reference/check_formula.html">check_formula</a></span><span class="op">(</span><span class="st">"=SUIM(A1:A10)"</span><span class="op">)</span></span>
 <span><span class="co">#&gt;         formula   fn     suggestion</span></span>
@@ -369,7 +416,7 @@
 <span><span class="fu"><a href="reference/check_formula.html">check_formula</a></span><span class="op">(</span><span class="st">"=SUMMEWENNS(C2:C10; A2:A10; \"Berlin\")"</span>, locale <span class="op">=</span> <span class="st">"de"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; No unknown functions found.</span></span></code></pre></div>
 <p>With <code>full = TRUE</code> brackets, quotes, the number of arguments, documented values of constant arguments and more are checked too, each finding with its position in the formula:</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/check_formula.html">check_formula</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"=WEEKNUM(A1,22)"</span>, <span class="st">"=A1+"</span><span class="op">)</span>, full <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="co">#&gt;           formula   fn suggestion position   type</span></span>
 <span><span class="co">#&gt; 1 =WEEKNUM(A1,22) &lt;NA&gt;       &lt;NA&gt;       13  value</span></span>
