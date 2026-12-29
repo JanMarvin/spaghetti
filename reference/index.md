@@ -6,6 +6,8 @@
   : Check a formula for unknown function names and other problems
 - [`clear_terminology()`](https://janmarvin.github.io/spaghetti/reference/clear_terminology.md)
   : Remove the cached terminology RDS.
+- [`format_formula()`](https://janmarvin.github.io/spaghetti/reference/format_formula.md)
+  : Indent a formula over several lines
 - [`formula_refs()`](https://janmarvin.github.io/spaghetti/reference/formula_refs.md)
   : List the references of a formula
 - [`from_xml()`](https://janmarvin.github.io/spaghetti/reference/from_xml.md)

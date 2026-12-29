@@ -346,6 +346,11 @@
 <td>List the cells, ranges and tables a formula refers to</td>
 </tr>
 <tr>
+<td><code>format_formula(formula, width)</code></td>
+<td>—</td>
+<td>Indent a long formula over several lines, or put it back on one</td>
+</tr>
+<tr>
 <td><code>xlex(formula)</code></td>
 <td>—</td>
 <td>Show the tokens of a formula as a tree</td>
@@ -370,17 +375,29 @@
 <span><span class="co">#&gt; 3       33    Table1[Sales]     &lt;NA&gt;     &lt;NA&gt; Table1[Sales] table</span></span></code></pre></div>
 </div>
 <div class="section level2">
+<h2 id="indenting-formulas">Indenting formulas<a class="anchor" aria-label="anchor" href="#indenting-formulas"></a>
+</h2>
+<p>Long formulas are often written on a single line. <code><a href="reference/format_formula.html">format_formula()</a></code> breaks them and keeps their value:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="fu"><a href="reference/format_formula.html">format_formula</a></span><span class="op">(</span><span class="st">"=IF(ISNA(VLOOKUP(A2,Prices!A:D,4,FALSE)),\"not found\",LET(net,VLOOKUP(A2,Prices!A:D,4,FALSE),net*1.19))"</span>, width <span class="op">=</span> <span class="fl">60</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; =IF(</span></span>
+<span><span class="co">#&gt;   ISNA(VLOOKUP(A2, Prices!A:D, 4, FALSE)),</span></span>
+<span><span class="co">#&gt;   "not found",</span></span>
+<span><span class="co">#&gt;   LET(net, VLOOKUP(A2, Prices!A:D, 4, FALSE), net * 1.19)</span></span>
+<span><span class="co">#&gt; )</span></span></code></pre></div>
+</div>
+<div class="section level2">
 <h2 id="localisation">Localisation<a class="anchor" aria-label="anchor" href="#localisation"></a>
 </h2>
 <p><code>openxlsx2</code> only accepts English function names. If you have formulas authored in a localised application (e.g. German <code>SUMMEWENN</code> instead of <code>SUMIF</code>), pass the <code>locale</code> argument to <code><a href="reference/to_xml.html">to_xml()</a></code> to translate first.</p>
 <p>The decimal mark does not depend on the language of the functions. English formulas with a decimal comma need no setup:</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/to_xml.html">to_xml</a></span><span class="op">(</span><span class="st">"=SUM(1,5;2)"</span>, dec <span class="op">=</span> <span class="st">","</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] "=SUM(1.5,2)"</span></span>
 <span><span class="fu"><a href="reference/from_xml.html">from_xml</a></span><span class="op">(</span><span class="st">"=SUM({1.5,2;3,4})"</span>, dec <span class="op">=</span> <span class="st">","</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] "=SUM({1,5\\2;3\\4})"</span></span></code></pre></div>
 <p><strong>Setup required</strong>: run <code><a href="reference/setup_terminology.html">setup_terminology()</a></code> once per machine to download the function-name translation data. Without that, locale calls will error.</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># German formula → OOXML (translates SUMMEWENNS, SVERWEIS, etc.)</span></span>
 <span><span class="fu"><a href="reference/to_xml.html">to_xml</a></span><span class="op">(</span><span class="st">"=SUMMEWENNS(C2:C10; A2:A10; \"Berlin\")"</span>, locale <span class="op">=</span> <span class="st">"de"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] "=SUMIFS(C2:C10, A2:A10, \"Berlin\")"</span></span>
@@ -398,7 +415,7 @@
 <h2 id="formula-linting">Formula linting<a class="anchor" aria-label="anchor" href="#formula-linting"></a>
 </h2>
 <p><code><a href="reference/check_formula.html">check_formula()</a></code> validates function names and suggests corrections for typos:</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Catch typos before they become #NAME? errors</span></span>
 <span><span class="fu"><a href="reference/check_formula.html">check_formula</a></span><span class="op">(</span><span class="st">"=SUIM(A1:A10)"</span><span class="op">)</span></span>
 <span><span class="co">#&gt;         formula   fn     suggestion</span></span>
@@ -416,7 +433,7 @@
 <span><span class="fu"><a href="reference/check_formula.html">check_formula</a></span><span class="op">(</span><span class="st">"=SUMMEWENNS(C2:C10; A2:A10; \"Berlin\")"</span>, locale <span class="op">=</span> <span class="st">"de"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; No unknown functions found.</span></span></code></pre></div>
 <p>With <code>full = TRUE</code> brackets, quotes, the number of arguments, documented values of constant arguments and more are checked too, each finding with its position in the formula:</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/check_formula.html">check_formula</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"=WEEKNUM(A1,22)"</span>, <span class="st">"=A1+"</span><span class="op">)</span>, full <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="co">#&gt;           formula   fn suggestion position   type</span></span>
 <span><span class="co">#&gt; 1 =WEEKNUM(A1,22) &lt;NA&gt;       &lt;NA&gt;       13  value</span></span>

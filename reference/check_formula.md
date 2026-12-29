@@ -77,9 +77,9 @@ The full check reports these types:
 
 - `"format"`: a format code in `TEXT` that gives an error in every
   language: an unclosed text or bracket, more than four sections, a
-  missing character at the end, or `@`, `/`, digits and conditions where
-  they are not allowed. Letters of dates and times depend on the
-  language and are not checked.
+  missing character at the end, more than 125 characters of text in a
+  row, or `@`, `/`, digits and conditions where they are not allowed.
+  Letters of dates and times depend on the language and are not checked.
 
 - `"array"`: rows of an array constant differ in length (only for
   formulas with `,` as argument separator).
@@ -92,6 +92,8 @@ The full check reports these types:
 - `"reference"`: a reference beyond the last cell, `XFD1048576`. Without
   `$`, a text such as `XFE1` can be a defined name and the message says
   so. Names of four or more letters followed by digits are not reported.
+  Also a constant or a calculation where a function needs a reference,
+  such as `COUNTIF(A1:A3*2, 1)`.
 
 Names bound by `LET` or `LAMBDA` and the `_TRO_` functions of the
 storage format are not reported as unknown when `full = TRUE`.

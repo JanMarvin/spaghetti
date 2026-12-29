@@ -113,7 +113,8 @@ number of arguments are not checked.</p></li>
 Only constants written in the formula are checked.</p></li>
 <li><p><code>"format"</code>: a format code in <code>TEXT</code> that gives an error in every language:
 an unclosed text or bracket, more than four sections, a missing character
-at the end, or <code>@</code>, <code>/</code>, digits and conditions where they are not allowed.
+at the end, more than 125 characters of text in a row, or <code>@</code>, <code>/</code>, digits
+and conditions where they are not allowed.
 Letters of dates and times depend on the language and are not checked.</p></li>
 <li><p><code>"array"</code>: rows of an array constant differ in length (only for formulas
 with <code>,</code> as argument separator).</p></li>
@@ -122,7 +123,9 @@ with <code>,</code> as argument separator).</p></li>
 value without <code>_xleta.</code>.</p></li>
 <li><p><code>"reference"</code>: a reference beyond the last cell, <code>XFD1048576</code>. Without
 <code>$</code>, a text such as <code>XFE1</code> can be a defined name and the message says so.
-Names of four or more letters followed by digits are not reported.</p></li>
+Names of four or more letters followed by digits are not reported. Also a
+constant or a calculation where a function needs a reference, such as
+<code>COUNTIF(A1:A3*2, 1)</code>.</p></li>
 </ul><p>Names bound by <code>LET</code> or <code>LAMBDA</code> and the <code>_TRO_</code> functions of the storage
 format are not reported as unknown when <code>full = TRUE</code>.</p>
 <p>Arguments and constants are not checked in a formula with missing or extra
