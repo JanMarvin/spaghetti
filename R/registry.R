@@ -365,6 +365,38 @@
 # Functions whose arguments beyond the minimum come in pairs
 .spaghetti_env$PAIRED_ARGS <- c("AVERAGEIFS", "COUNTIFS", "IFS", "LET", "MAXIFS", "MINIFS", "SUMIFS")
 
+# Arguments that have to be references: function, first of them, step to the
+# next one (0 if there is only one)
+.spaghetti_env$REFERENCE_ARGS <- list(
+  list("AREAS", 1L, 0L),
+  list("AVERAGEIF", 1L, 2L),
+  list("AVERAGEIFS", 1L, 0L),
+  list("AVERAGEIFS", 2L, 2L),
+  list("CELL", 2L, 0L),
+  list("COLUMN", 1L, 0L),
+  list("COUNTBLANK", 1L, 0L),
+  list("COUNTIF", 1L, 0L),
+  list("COUNTIFS", 1L, 2L),
+  list("FORMULATEXT", 1L, 0L),
+  list("ISFORMULA", 1L, 0L),
+  list("MAXIFS", 1L, 0L),
+  list("MAXIFS", 2L, 2L),
+  list("MINIFS", 1L, 0L),
+  list("MINIFS", 2L, 2L),
+  list("RANK", 2L, 0L),
+  list("RANK.AVG", 2L, 0L),
+  list("RANK.EQ", 2L, 0L),
+  list("ROW", 1L, 0L),
+  list("SUBTOTAL", 2L, 1L),
+  list("SUMIF", 1L, 2L),
+  list("SUMIFS", 1L, 0L),
+  list("SUMIFS", 2L, 2L)
+)
+
+# Functions that can return a reference
+.spaghetti_env$REFERENCE_FNS <- c("ANCHORARRAY", "CHOOSE", "CHOOSECOLS", "CHOOSEROWS", "DROP", "IF", "IFERROR", "IFNA", "IFS", "INDEX", "INDIRECT",
+                                  "LAMBDA", "LET", "OFFSET", "REDUCE", "SINGLE", "SWITCH", "TAKE", "TRIMRANGE", "XLOOKUP")
+
 # Arguments with a documented set of values: function, argument, values
 .spaghetti_env$ARGUMENT_VALUES <- list(
   list("AGGREGATE", 1L, 1:19),

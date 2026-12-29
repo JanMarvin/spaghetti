@@ -24,7 +24,8 @@
 #'   Only constants written in the formula are checked.
 #' * `"format"`: a format code in `TEXT` that gives an error in every language:
 #'   an unclosed text or bracket, more than four sections, a missing character
-#'   at the end, or `@`, `/`, digits and conditions where they are not allowed.
+#'   at the end, more than 125 characters of text in a row, or `@`, `/`, digits
+#'   and conditions where they are not allowed.
 #'   Letters of dates and times depend on the language and are not checked.
 #' * `"array"`: rows of an array constant differ in length (only for formulas
 #'   with `,` as argument separator).
@@ -33,7 +34,9 @@
 #'   value without `_xleta.`.
 #' * `"reference"`: a reference beyond the last cell, `XFD1048576`. Without
 #'   `$`, a text such as `XFE1` can be a defined name and the message says so.
-#'   Names of four or more letters followed by digits are not reported.
+#'   Names of four or more letters followed by digits are not reported. Also a
+#'   constant or a calculation where a function needs a reference, such as
+#'   `COUNTIF(A1:A3*2, 1)`.
 #'
 #' Names bound by `LET` or `LAMBDA` and the `_TRO_` functions of the storage
 #' format are not reported as unknown when `full = TRUE`.
@@ -181,7 +184,7 @@ check_formula <- function(formula, locale = NULL, full = FALSE, quiet = FALSE, d
     }
   }
 
-  worksheet_fns <- c(.spaghetti_env$LEGACY_WORKSHEET, .spaghetti_env$XLFN, .spaghetti_env$XLWS)
+  worksheet_fns <- .spaghetti_env$WORKSHEET
   # the argument of these functions that takes a function; MAP takes it last
   eta_slot <- c(BYROW = 2L, BYCOL = 2L, REDUCE = 3L, SCAN = 3L, MAKEARRAY = 3L,
                 GROUPBY = 3L, PIVOTBY = 4L, MAP = 0L)
@@ -190,6 +193,7 @@ check_formula <- function(formula, locale = NULL, full = FALSE, quiet = FALSE, d
   frames    <- list()      # open round brackets
   squares   <- integer(0)  # positions of open square brackets
   bound     <- character(0) # names of LET and LAMBDA
+  bound_fn  <- character(0) # those of LET that are a LAMBDA
   pending   <- NULL        # function name waiting for its bracket
   prev      <- "start"     # start, open, sep, operator, operand
   prev_val  <- ""
@@ -294,7 +298,7 @@ check_formula <- function(formula, locale = NULL, full = FALSE, quiet = FALSE, d
     # collect the tokens of the current argument of every open function
     if (top > 0L && kind != "sep" && kind != "close") {
       for (j in seq_len(top)) frames[[j]]$content <- TRUE
-      frames[[top]]$arg <- c(frames[[top]]$arg, list(list(type = type, val = val, pos = pos)))
+      frames[[top]]$arg <- c(frames[[top]]$arg, list(list(type = type, val = val, pos = pos, kind = kind)))
     }
 
     if (other && val == ";" && sep == "," && length(squares) == 0L) {
@@ -368,7 +372,10 @@ check_formula <- function(formula, locale = NULL, full = FALSE, quiet = FALSE, d
       fn <- toupper(.locale_to_english(.strip_prefix(val), locale))
       # names of LET and LAMBDA and the trim reference functions of the storage
       # format are not in the registry, but they are fine
-      local_name <- startsWith(val, "_xlpm.") || fn %in% bound
+      if (fn == "LAMBDA" && prev == "sep" && top > 0L && frames[[top]]$fn == "LET" && frames[[top]]$seps %% 2L == 1L) {
+        bound_fn <- c(bound_fn, bound[length(bound)])
+      }
+      local_name <- startsWith(val, "_xlpm.") || fn %in% bound_fn || (fn %in% bound && !fn %in% worksheet_fns)
       if (!fn %in% .spaghetti_env$ALL_KNOWN && !local_name && !startsWith(fn, "_TRO_") && fn != "_LONGTEXT") {
         suggestions <- .spell_suggest(fn)
         found <- c(found, list(add(
@@ -405,6 +412,10 @@ check_formula <- function(formula, locale = NULL, full = FALSE, quiet = FALSE, d
         arg <- frames[[top]]$arg
         if (frames[[top]]$fn %in% c("LET", "LAMBDA") && length(arg) == 1L) {
           bound <- c(bound, toupper(.strip_prefix(arg[[1L]]$val)))
+          # LET(A1, 1, A1): a cell is no name
+          if ((frames[[top]]$fn == "LAMBDA" || frames[[top]]$seps %% 2L == 0L) && arg[[1L]]$type == TOKEN_TYPES$REF && !.beyond_last_cell(arg[[1L]]$val)) {
+            found <- c(found, list(add(arg[[1L]]$pos, "arguments", paste0(arg[[1L]]$val, " is a reference, ", frames[[top]]$fn, " needs a name"))))
+          }
         }
         frames[[top]]$args <- c(frames[[top]]$args, list(arg))
         frames[[top]]$arg <- list()
@@ -441,6 +452,7 @@ check_formula <- function(formula, locale = NULL, full = FALSE, quiet = FALSE, d
           } else if (fn %in% .spaghetti_env$PAIRED_ARGS && (count - lo) %% 2L != 0L) {
             wrong <- paste0("the arguments of ", fn, " come in pairs, one is missing or extra")
           }
+          if (fn == "SORTBY" && count == 4L) wrong <- "SORTBY does not take 4 arguments, the last order is missing"
           if (nzchar(wrong)) arg_found <- c(arg_found, list(add(frame$pos, "arguments", wrong)))
         }
 
@@ -474,6 +486,21 @@ check_formula <- function(formula, locale = NULL, full = FALSE, quiet = FALSE, d
             }
           }
 
+          # arguments that have to be references
+          for (rule in .spaghetti_env$REFERENCE_ARGS) {
+            if (rule[[1L]] != fn || rule[[2L]] > count) next
+            for (slot in if (rule[[3L]] == 0L) rule[[2L]] else seq(rule[[2L]], count, by = rule[[3L]])) {
+              arg <- args[[slot]]
+              if (length(arg) == 0L) next
+              lead <- arg[[1L]]
+              signs <- vapply(arg, function(x) (x$kind == "operator" && x$val != ":") || (x$kind == "prefix" && x$val != "@") || x$val == "%", logical(1))
+              called <- if (lead$kind == "function") toupper(.locale_to_english(.strip_prefix(lead$val), locale)) else ""
+              bad <- any(signs) || (lead$kind == "operand" && (lead$type == TOKEN_TYPES$STRING || grepl("^([0-9.]|[{])", lead$val)) && length(arg) == 1L) ||
+                (called %in% worksheet_fns && !called %in% .spaghetti_env$REFERENCE_FNS && length(arg) == 2L)
+              if (bad) arg_found <- c(arg_found, list(add(lead$pos, "reference", paste0("argument ", slot, " of ", fn, " has to be a reference"))))
+            }
+          }
+
           # the format code of TEXT
           if (fn == "TEXT" && count == 2L && length(args[[2L]]) == 1L && args[[2L]][[1L]]$type == TOKEN_TYPES$STRING) {
             code <- args[[2L]][[1L]]$val
@@ -484,6 +511,8 @@ check_formula <- function(formula, locale = NULL, full = FALSE, quiet = FALSE, d
             # sections with @, digits and conditions, and the number of slashes and letters of each
             with_at <- with_digit <- with_cond <- integer(0)
             slashes <- letters_in <- integer(size + 1L)
+            # characters shown as they are, without another code between them
+            plain <- 0L
             wrong <- if (size > 255L) "it has more than 255 characters" else ""
             at <- 1L
             while (at <= size && !nzchar(wrong)) {
@@ -492,10 +521,14 @@ check_formula <- function(formula, locale = NULL, full = FALSE, quiet = FALSE, d
                 close <- at + 1L
                 while (close <= size && chars[close] != "\"") close <- close + 1L
                 if (close > size) wrong <- "a quote is missing"
+                plain <- plain + close - at - 1L
                 at <- close
               } else if (ch %in% c("\\", "_", "*")) {
                 if (at == size) wrong <- paste0("a character is missing after ", ch)
+                if (ch != "*") plain <- plain + 1L
                 at <- at + 1L
+              } else if (ch == " ") {
+                plain <- plain + 1L
               } else if (ch == "[") {
                 close <- at + 1L
                 while (close <= size && chars[close] != "]") close <- close + 1L
@@ -520,6 +553,8 @@ check_formula <- function(formula, locale = NULL, full = FALSE, quiet = FALSE, d
               } else if (grepl("[[:alpha:]]", ch)) {
                 letters_in[section] <- letters_in[section] + 1L
               }
+              if (plain > 125L && !nzchar(wrong)) wrong <- "it has more than 125 characters of text in a row"
+              if (!ch %in% c("\"", "\\", "_", "*", " ")) plain <- 0L
               at <- at + 1L
             }
             if (!nzchar(wrong)) {

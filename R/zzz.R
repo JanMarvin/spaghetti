@@ -19,6 +19,8 @@
     .spaghetti_env$XLWS
   ))
 
+  .spaghetti_env$WORKSHEET <- c(.spaghetti_env$LEGACY_WORKSHEET, .spaghetti_env$XLFN, .spaghetti_env$XLWS)
+
   # Always start with empty locale state. setup_terminology() / the cache
   # loader will populate if data is available.
   .reset_terminology_state()

@@ -263,9 +263,17 @@ from_xml <- function(formula, locale = NULL, dec = NULL) {
   pending_fn <- NA_character_
   eta_slot <- c(BYROW = 2L, BYCOL = 2L, REDUCE = 3L, SCAN = 3L, MAKEARRAY = 3L,
                 GROUPBY = 3L, PIVOTBY = 4L, MAP = NA_integer_)
-  worksheet_fns <- c(.spaghetti_env$LEGACY_WORKSHEET, .spaghetti_env$XLFN, .spaghetti_env$XLWS)
+  worksheet_fns <- .spaghetti_env$WORKSHEET
   bound_name <- function(nm) {
     for (sc in lambda_scope) if (toupper(nm) %in% toupper(sc$params)) return(TRUE)
+    FALSE
+  }
+
+  # Is a name of LET bound to a LAMBDA? Only then a call of it hides a
+  # worksheet function that is spelled the same: LET(max, 3, MAX(1, max)) calls
+  # the function.
+  bound_lambda <- function(nm) {
+    for (sc in rev(lambda_scope)) if (toupper(nm) %in% toupper(sc$params)) return(toupper(nm) %in% toupper(sc$lambdas))
     FALSE
   }
 
@@ -295,6 +303,8 @@ from_xml <- function(formula, locale = NULL, dec = NULL) {
 
   while (i <= n) {
     tok <- tokens[[i]]
+    # input1 looks like a cell, but there is no such column
+    if (tok$type == TOKEN_TYPES$REF && .beyond_last_cell(tok$val)) tok$type <- TOKEN_TYPES$IDENT
 
     # ── String literals pass through, long ones in pieces ───────────────
     if (tok$type == TOKEN_TYPES$STRING) {
@@ -371,7 +381,9 @@ from_xml <- function(formula, locale = NULL, dec = NULL) {
     }
 
     # ── FUNC token ───────────────────────────────────────────────────────
-    if (tok$type == TOKEN_TYPES$FUNC && bound_name(.strip_prefix(tok$val))) {
+    if (tok$type == TOKEN_TYPES$FUNC && bound_name(.strip_prefix(tok$val)) &&
+        (startsWith(tok$val, "_xlpm.") || bound_lambda(.strip_prefix(tok$val)) ||
+           !(toupper(.locale_to_english(.strip_prefix(tok$val), locale)) %in% worksheet_fns))) {
       push(list(type = TOKEN_TYPES$FUNC, val = paste0("_xlpm.", .strip_prefix(tok$val))))
       pending_fn <- NA_character_
       i <- i + 1L
@@ -411,7 +423,7 @@ from_xml <- function(formula, locale = NULL, dec = NULL) {
       # Push a new scope entry; depth starts at 0 and becomes 1 when '(' fires.
       if (fn_en %in% c("LAMBDA", "LET")) {
         lambda_scope <- c(lambda_scope,
-                          list(list(depth = 0L, params = character(0))))
+                          list(list(depth = 0L, params = character(0), lambdas = character(0))))
       }
       i <- i + 1L
       next
@@ -440,6 +452,11 @@ from_xml <- function(formula, locale = NULL, dec = NULL) {
           if (!(toupper(raw_name) %in% toupper(lambda_scope[[top_idx]]$params))) {
             lambda_scope[[top_idx]]$params <-
               c(lambda_scope[[top_idx]]$params, raw_name)
+          }
+          k_value <- skip_ws_forward(skip_ws_forward(i + 1L) + 1L)
+          if (identical(top_call$fn, "LET") && !is.na(k_value) && tokens[[k_value]]$type == TOKEN_TYPES$FUNC &&
+              identical(toupper(.locale_to_english(.strip_prefix(tokens[[k_value]]$val), locale)), "LAMBDA")) {
+            lambda_scope[[top_idx]]$lambdas <- c(lambda_scope[[top_idx]]$lambdas, raw_name)
           }
           is_known_param <- TRUE
         }
@@ -796,6 +813,12 @@ from_xml <- function(formula, locale = NULL, dec = NULL) {
   n <- length(tokens)
   while (i <= n) {
     tok <- tokens[[i]]
+    # the dot behind $A$1 is a token of its own
+    if (i + 3L <= n && tok$type == TOKEN_TYPES$REF && tokens[[i + 1L]]$val == "." && tokens[[i + 2L]]$val == ":") {
+      tok$val <- paste0(tok$val, ".")
+      i <- i + 1L
+      tokens[[i]] <- tok
+    }
     if (i + 2L <= n && tok$type != TOKEN_TYPES$STRING && tokens[[i + 1L]]$val == ":") {
       left <- tok$val
       lead_dot <- endsWith(left, ".")
@@ -832,6 +855,16 @@ from_xml <- function(formula, locale = NULL, dec = NULL) {
     i <- i + 1L
   }
   out
+}
+
+
+# Is it spelled like a cell, but beyond XFD1048576? Then it is a name.
+#' @keywords internal
+.beyond_last_cell <- function(val) {
+  if (!grepl("^[A-Za-z]+[0-9]+$", val)) return(FALSE)
+  letters_of <- toupper(sub("[0-9]+$", "", val))
+  if (nchar(letters_of) > 3L || as.numeric(substring(val, nchar(letters_of) + 1L)) > 1048576) return(TRUE)
+  nchar(letters_of) == 3L && sum((utf8ToInt(letters_of) - 64L) * c(676L, 26L, 1L)) > 16384L
 }
 
 

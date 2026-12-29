@@ -57,7 +57,8 @@ number of arguments are not checked.
 Only constants written in the formula are checked.
 \item \code{"format"}: a format code in \code{TEXT} that gives an error in every language:
 an unclosed text or bracket, more than four sections, a missing character
-at the end, or \code{@}, \code{/}, digits and conditions where they are not allowed.
+at the end, more than 125 characters of text in a row, or \code{@}, \code{/}, digits
+and conditions where they are not allowed.
 Letters of dates and times depend on the language and are not checked.
 \item \code{"array"}: rows of an array constant differ in length (only for formulas
 with \verb{,} as argument separator).
@@ -66,7 +67,9 @@ with \verb{,} as argument separator).
 value without \verb{_xleta.}.
 \item \code{"reference"}: a reference beyond the last cell, \code{XFD1048576}. Without
 \code{$}, a text such as \code{XFE1} can be a defined name and the message says so.
-Names of four or more letters followed by digits are not reported.
+Names of four or more letters followed by digits are not reported. Also a
+constant or a calculation where a function needs a reference, such as
+\code{COUNTIF(A1:A3*2, 1)}.
 }
 
 Names bound by \code{LET} or \code{LAMBDA} and the \verb{_TRO_} functions of the storage

@@ -754,3 +754,26 @@ test_that("English formulas can have a decimal comma", {
   expect_equal(from_xml("=SUM(1.5,2)", dec = "."), "=SUM(1.5,2)")
   expect_error(to_xml("=1", dec = ";"))
 })
+
+test_that("a worksheet function with the spelling of a bound name stays a function", {
+  expect_equal(to_xml("=LET(max, 3, MAX(1, max))"), "=_xlfn.LET(_xlpm.max, 3, MAX(1, _xlpm.max))")
+  expect_equal(to_xml("=LAMBDA(rows, rows + ROWS(A1:A3))"), "=_xlfn.LAMBDA(_xlpm.rows, _xlpm.rows + ROWS(A1:A3))")
+  expect_equal(to_xml("=LET(sort, 1, SORT(A1:A3))"), "=_xlfn.LET(_xlpm.sort, 1, _xlfn._xlws.SORT(A1:A3))")
+  # not a worksheet function
+  expect_equal(to_xml("=LET(twice, LAMBDA(x, x * 2), twice(4))"), "=_xlfn.LET(_xlpm.twice, _xlfn.LAMBDA(_xlpm.x, _xlpm.x * 2), _xlpm.twice(4))")
+  expect_equal(to_xml("=LET(max, LAMBDA(x, x * 2), max(4))"), "=_xlfn.LET(_xlpm.max, _xlfn.LAMBDA(_xlpm.x, _xlpm.x * 2), _xlpm.max(4))")
+  expect_equal(from_xml("=_xlfn.LET(_xlpm.max, 3, MAX(1, _xlpm.max))"), "=LET(max, 3, MAX(1, max))")
+})
+
+test_that("a name that is spelled like a cell without a column gets its prefix", {
+  expect_equal(to_xml("=LET(input1, 1, xfe2, 2, input1 + xfe2 + A1)"), "=_xlfn.LET(_xlpm.input1, 1, _xlpm.xfe2, 2, _xlpm.input1 + _xlpm.xfe2 + A1)")
+  expect_equal(to_xml("=LAMBDA(rate2026, rate2026 * B1)"), "=_xlfn.LAMBDA(_xlpm.rate2026, _xlpm.rate2026 * B1)")
+  expect_equal(to_xml("=rate2026 * XFD1048576"), "=rate2026 * XFD1048576")
+})
+
+test_that("trim references with absolute cells are stored", {
+  expect_equal(to_xml("=SUM($A$1.:.$A$10)"), "=SUM(_xlfn._TRO_ALL($A$1:$A$10))")
+  expect_equal(to_xml("=SUM(S!$A$1.:$B$3)"), "=SUM(_xlfn._TRO_LEADING(S!$A$1:$B$3))")
+  expect_equal(to_xml("=SUM($A$1:.$B$3)"), "=SUM(_xlfn._TRO_TRAILING($A$1:$B$3))")
+  expect_equal(to_xml("=SUM($A.:.$B)"), "=SUM(_xlfn._TRO_ALL($A:$B))")
+})

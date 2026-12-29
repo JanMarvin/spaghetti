@@ -230,3 +230,36 @@ test_that("the minimum number of arguments of ACCRINT and ACCRINTM includes par"
   # an empty argument counts
   expect_silent(check_formula(c("=ACCRINT(A1,A2,A3,A4,,1)", "=ACCRINTM(A1,A2,A3,)"), full = TRUE, quiet = TRUE))
 })
+
+test_that("arguments that need a reference are checked", {
+  message_of <- function(x) check_formula(x, full = TRUE, quiet = TRUE)$message
+  expect_equal(message_of("=RANK(4,A1:A6*2)"), "argument 2 of RANK has to be a reference")
+  expect_equal(message_of("=RANK.AVG(4,{1,2})"), "argument 2 of RANK.AVG has to be a reference")
+  expect_equal(message_of("=COUNTIF(LEFT(A1:A3),\"a\")"), "argument 1 of COUNTIF has to be a reference")
+  expect_equal(message_of("=SUMIFS(A1:A3,B1:B3,1,-C1:C3,2)"), "argument 4 of SUMIFS has to be a reference")
+  expect_equal(message_of("=SUBTOTAL(9,A1,5)"), "argument 3 of SUBTOTAL has to be a reference")
+  good <- c("=COUNTIF(A:A,B1*2)", "=ROW()", "=ROW(Table1[a-b])", "=COLUMN('a-b'!A1)", "=COUNTIF(OFFSET(A1,1,0):INDEX(A:A,9),1)", "=SUMIF(name,1,)", "=ROW((A1,B2))",
+            "=SUBTOTAL(9,OFFSET(A1,ROW(A1:A3)-1,0))", "=COUNTIF(IF(TRUE,A1:A3),1)", "=ROW(B2#)")
+  expect_length(message_of(good), 0L)
+  expect_equal(message_of("=COUNTIF(myfun(A1),1)"), "unknown function MYFUN")
+  # MAX is the function, the name max is a number
+  expect_equal(message_of("=LET(max,3,MAX())"), "MAX takes 1 to 255 arguments, not 0")
+})
+
+test_that("the length of texts in a format code is checked", {
+  text <- function(...) paste0("=TEXT(1,\"", ..., "\")")
+  letters_of <- function(n) strrep("a", n)
+  quoted <- function(n) paste0("\"\"", letters_of(n), "\"\"")
+  bad <- c(text(quoted(126L)), text(quoted(63L), quoted(63L)), text("\\a", strrep("\\b", 125L)))
+  expect_equal(check_formula(bad, full = TRUE)$message, rep("not a valid format code: it has more than 125 characters of text in a row", 3L))
+  expect_silent(check_formula(c(text(quoted(125L)), text(quoted(90L), "0", quoted(90L))), full = TRUE, quiet = TRUE))
+})
+
+test_that("names of LET and LAMBDA, and the arguments of SORTBY are checked", {
+  message_of <- function(x) check_formula(x, full = TRUE, quiet = TRUE)$message
+  expect_equal(message_of("=LET(A1,1,A1)"), "A1 is a reference, LET needs a name")
+  expect_equal(message_of("=LAMBDA(x,B2,x+B2)"), "B2 is a reference, LAMBDA needs a name")
+  expect_equal(message_of("=SORTBY(A1:B3,A1:A3,1,B1:B3)"), "SORTBY does not take 4 arguments, the last order is missing")
+  good <- c("=LET(input1,A1,input1)", "=LET(x,A1,y,B1,x+y)", "=LAMBDA(A1)", "=LAMBDA(x,A1)(2)", "=SORTBY(A1:B3,A1:A3,1,B1:B3,-1)", "=SORTBY(A1:B3,A1:A3)")
+  expect_length(message_of(good), 0L)
+})
