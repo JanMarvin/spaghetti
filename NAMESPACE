@@ -2,6 +2,7 @@
 
 export(check_formula)
 export(clear_terminology)
+export(format_formula)
 export(formula_refs)
 export(from_xml)
 export(function_description)

@@ -249,6 +249,7 @@ print(readable_de)
 | `check_formula(formula, locale, full)` | — | Lint formulas for unknown function names with spelling suggestions and, with `full = TRUE`, other problems |
 | `shift_formula(formula, rows, cols)` | — | Move the relative references of a formula, e.g. to fill it down |
 | `formula_refs(formula)` | — | List the cells, ranges and tables a formula refers to |
+| `format_formula(formula, width)` | — | Indent a long formula over several lines, or put it back on one |
 | `xlex(formula)` | — | Show the tokens of a formula as a tree |
 
 ## Filling and auditing formulas
@@ -271,6 +272,20 @@ formula_refs("=SUM('My Sheet'!A1:B5)*$C$1+SUM(Table1[Sales])")[, -1]
 #> 1        6 'My Sheet'!A1:B5     <NA> My Sheet         A1:B5 range
 #> 2       24             $C$1     <NA>     <NA>            C1  cell
 #> 3       33    Table1[Sales]     <NA>     <NA> Table1[Sales] table
+```
+
+## Indenting formulas
+
+Long formulas are often written on a single line. `format_formula()` breaks them
+and keeps their value:
+
+``` r
+cat(format_formula("=IF(ISNA(VLOOKUP(A2,Prices!A:D,4,FALSE)),\"not found\",LET(net,VLOOKUP(A2,Prices!A:D,4,FALSE),net*1.19))", width = 60))
+#> =IF(
+#>   ISNA(VLOOKUP(A2, Prices!A:D, 4, FALSE)),
+#>   "not found",
+#>   LET(net, VLOOKUP(A2, Prices!A:D, 4, FALSE), net * 1.19)
+#> )
 ```
 
 ## Localisation
