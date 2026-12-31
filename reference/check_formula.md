@@ -93,7 +93,9 @@ The full check reports these types:
   `$`, a text such as `XFE1` can be a defined name and the message says
   so. Names of four or more letters followed by digits are not reported.
   Also a constant or a calculation where a function needs a reference,
-  such as `COUNTIF(A1:A3*2, 1)`.
+  such as `COUNTIF(A1:A3*2, 1)`, or an omitted one, such as
+  `SUBTOTAL(1, A1:A3, )`, which makes a file in need of repair. `#REF!`
+  is accepted, other errors such as `#N/A` are not.
 
 Names bound by `LET` or `LAMBDA` and the `_TRO_` functions of the
 storage format are not reported as unknown when `full = TRUE`.

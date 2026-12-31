@@ -125,7 +125,9 @@ value without <code>_xleta.</code>.</p></li>
 <code>$</code>, a text such as <code>XFE1</code> can be a defined name and the message says so.
 Names of four or more letters followed by digits are not reported. Also a
 constant or a calculation where a function needs a reference, such as
-<code>COUNTIF(A1:A3*2, 1)</code>.</p></li>
+<code>COUNTIF(A1:A3*2, 1)</code>, or an omitted one, such as <code>SUBTOTAL(1, A1:A3, )</code>,
+which makes a file in need of repair. <code>#REF!</code> is accepted, other errors
+such as <code>#N/A</code> are not.</p></li>
 </ul><p>Names bound by <code>LET</code> or <code>LAMBDA</code> and the <code>_TRO_</code> functions of the storage
 format are not reported as unknown when <code>full = TRUE</code>.</p>
 <p>Arguments and constants are not checked in a formula with missing or extra
