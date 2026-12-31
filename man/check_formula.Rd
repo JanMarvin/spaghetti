@@ -69,7 +69,9 @@ value without \verb{_xleta.}.
 \code{$}, a text such as \code{XFE1} can be a defined name and the message says so.
 Names of four or more letters followed by digits are not reported. Also a
 constant or a calculation where a function needs a reference, such as
-\code{COUNTIF(A1:A3*2, 1)}.
+\code{COUNTIF(A1:A3*2, 1)}, or an omitted one, such as \code{SUBTOTAL(1, A1:A3, )},
+which makes a file in need of repair. \verb{#REF!} is accepted, other errors
+such as \verb{#N/A} are not.
 }
 
 Names bound by \code{LET} or \code{LAMBDA} and the \verb{_TRO_} functions of the storage

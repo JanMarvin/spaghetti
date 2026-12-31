@@ -36,7 +36,9 @@
 #'   `$`, a text such as `XFE1` can be a defined name and the message says so.
 #'   Names of four or more letters followed by digits are not reported. Also a
 #'   constant or a calculation where a function needs a reference, such as
-#'   `COUNTIF(A1:A3*2, 1)`.
+#'   `COUNTIF(A1:A3*2, 1)`, or an omitted one, such as `SUBTOTAL(1, A1:A3, )`,
+#'   which makes a file in need of repair. `#REF!` is accepted, other errors
+#'   such as `#N/A` are not.
 #'
 #' Names bound by `LET` or `LAMBDA` and the `_TRO_` functions of the storage
 #' format are not reported as unknown when `full = TRUE`.
@@ -491,11 +493,14 @@ check_formula <- function(formula, locale = NULL, full = FALSE, quiet = FALSE, d
             if (rule[[1L]] != fn || rule[[2L]] > count) next
             for (slot in if (rule[[3L]] == 0L) rule[[2L]] else seq(rule[[2L]], count, by = rule[[3L]])) {
               arg <- args[[slot]]
-              if (length(arg) == 0L) next
+              if (length(arg) == 0L) {
+                arg_found <- c(arg_found, list(add(frame$pos, "reference", paste0("argument ", slot, " of ", fn, " has to be a reference and cannot be omitted"))))
+                next
+              }
               lead <- arg[[1L]]
               signs <- vapply(arg, function(x) (x$kind == "operator" && x$val != ":") || (x$kind == "prefix" && x$val != "@") || x$val == "%", logical(1))
               called <- if (lead$kind == "function") toupper(.locale_to_english(.strip_prefix(lead$val), locale)) else ""
-              bad <- any(signs) || (lead$kind == "operand" && (lead$type == TOKEN_TYPES$STRING || grepl("^([0-9.]|[{])", lead$val)) && length(arg) == 1L) ||
+              bad <- any(signs) || (lead$kind == "operand" && (lead$type == TOKEN_TYPES$STRING || grepl("^([0-9.]|[{]|#[^R])", lead$val) || toupper(lead$val) %in% c("TRUE", "FALSE")) && length(arg) == 1L) ||
                 (called %in% worksheet_fns && !called %in% .spaghetti_env$REFERENCE_FNS && length(arg) == 2L)
               if (bad) arg_found <- c(arg_found, list(add(lead$pos, "reference", paste0("argument ", slot, " of ", fn, " has to be a reference"))))
             }

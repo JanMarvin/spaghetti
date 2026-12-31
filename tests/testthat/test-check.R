@@ -238,12 +238,47 @@ test_that("arguments that need a reference are checked", {
   expect_equal(message_of("=COUNTIF(LEFT(A1:A3),\"a\")"), "argument 1 of COUNTIF has to be a reference")
   expect_equal(message_of("=SUMIFS(A1:A3,B1:B3,1,-C1:C3,2)"), "argument 4 of SUMIFS has to be a reference")
   expect_equal(message_of("=SUBTOTAL(9,A1,5)"), "argument 3 of SUBTOTAL has to be a reference")
-  good <- c("=COUNTIF(A:A,B1*2)", "=ROW()", "=ROW(Table1[a-b])", "=COLUMN('a-b'!A1)", "=COUNTIF(OFFSET(A1,1,0):INDEX(A:A,9),1)", "=SUMIF(name,1,)", "=ROW((A1,B2))",
+  good <- c("=COUNTIF(A:A,B1*2)", "=ROW()", "=ROW(Table1[a-b])", "=COLUMN('a-b'!A1)", "=COUNTIF(OFFSET(A1,1,0):INDEX(A:A,9),1)", "=SUMIF(name,1)", "=ROW((A1,B2))",
             "=SUBTOTAL(9,OFFSET(A1,ROW(A1:A3)-1,0))", "=COUNTIF(IF(TRUE,A1:A3),1)", "=ROW(B2#)")
   expect_length(message_of(good), 0L)
   expect_equal(message_of("=COUNTIF(myfun(A1),1)"), "unknown function MYFUN")
+  expect_equal(message_of("=COUNTBLANK(TRUE)"), "argument 1 of COUNTBLANK has to be a reference")
+  expect_equal(message_of("=DSUM(A1:B3,1,{1;2})"), "argument 3 of DSUM has to be a reference")
+  expect_equal(message_of("=OFFSET(5,1,1)"), "argument 1 of OFFSET has to be a reference")
+  expect_equal(message_of("=SUBTOTAL(109,A1:A3,#N/A)"), "argument 3 of SUBTOTAL has to be a reference")
+  expect_length(message_of("=SUBTOTAL(109,A1:A3,#REF!)"), 0L)
   # MAX is the function, the name max is a number
   expect_equal(message_of("=LET(max,3,MAX())"), "MAX takes 1 to 255 arguments, not 0")
+})
+
+test_that("modes and options outside of the documented values are reported", {
+  message_of <- function(x) check_formula(x, full = TRUE, quiet = TRUE)$message
+  bad <- c("=ARRAYTOTEXT(A1:A3,2)" = "2 is not a value of argument 2 of ARRAYTOTEXT",
+           "=QUARTILE(A1:A9,5)" = "5 is not a value of argument 2 of QUARTILE",
+           "=SORT(A1:A9,1,0)" = "0 is not a value of argument 3 of SORT",
+           "=WORKDAY.INTL(A1,5,-8)" = "-8 is not a value of argument 3 of WORKDAY.INTL",
+           "=_xlfn.XLOOKUP(1,A1:A3,B1:B3,,4)" = "4 is not a value of argument 5 of XLOOKUP",
+           "=T.TEST(A1:A9,B1:B9,3,1)" = "3 is not a value of argument 3 of T.TEST",
+           "=BASE(A1,37)" = "37 is not a value of argument 2 of BASE")
+  expect_equal(message_of(names(bad)), unname(bad))
+  good <- c("=ARRAYTOTEXT(A1:A3,1)", "=ARRAYTOTEXT(A1:A3,)", "=QUARTILE(A1:A9,4)", "=SORT(A1:A9,,-1)", "=WORKDAY.INTL(A1,5,\"0000011\")", "=ROMAN(A1,TRUE)",
+            "=XMATCH(1,A1:A3,-1)", "=TEXTSPLIT(A1,\",\",,TRUE,1)", "=QUARTILE(A1:A9,{1,2,9})", "=T.TEST(A1:A9,B1:B9,2.9,3)", "=TOCOL(A1:B3,B9)")
+  expect_length(message_of(good), 0L)
+})
+
+test_that("a reference cannot be omitted", {
+  message_of <- function(x) check_formula(x, full = TRUE, quiet = TRUE)$message
+  omitted <- function(k, fn) paste0("argument ", k, " of ", fn, " has to be a reference and cannot be omitted")
+  expect_equal(message_of("=SUBTOTAL(1,A1:A3,)"), omitted(3, "SUBTOTAL"))
+  expect_equal(message_of("=SUMIF(A1:A3,1, )"), omitted(3, "SUMIF"))
+  expect_equal(message_of("=AVERAGEIF(,1)"), omitted(1, "AVERAGEIF"))
+  expect_equal(message_of("=RANK(1,,1)"), omitted(2, "RANK"))
+  expect_equal(message_of("=COUNTIFS(A1:A3,1,,2)"), omitted(3, "COUNTIFS"))
+  expect_equal(message_of("=DGET(,1,)"), c(omitted(1, "DGET"), omitted(3, "DGET")))
+  expect_equal(message_of("=OFFSET(,1,1)"), omitted(1, "OFFSET"))
+  expect_equal(message_of("=IF(A1,SUMIF(A1:A3,1,),2)"), omitted(3, "SUMIF"))
+  # an omitted criterion and the last range of AGGREGATE are accepted
+  expect_length(message_of(c("=SUMIF(A1:A3,,B1:B3)", "=DSUM(A1:B3,,C1:C2)", "=AGGREGATE(5,0,A1:A3,)", "=OFFSET(A1,,1)", "=ROW( )")), 0L)
 })
 
 test_that("the length of texts in a format code is checked", {
